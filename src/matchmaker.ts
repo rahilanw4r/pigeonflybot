@@ -16,6 +16,12 @@ export interface EndResult {
   wasSearching: boolean;
 }
 
+export interface IdleTimeoutResult {
+  userA: number;
+  userB: number;
+  messagesToDelete: Array<{ chatId: number; messageId: number }>;
+}
+
 export interface ReportResult {
   recorded: boolean;
   alreadyReported?: boolean;
@@ -23,6 +29,31 @@ export interface ReportResult {
   partnerId?: number;
   partnerBanned?: boolean;
   banDurationMs?: number;
+}
+
+export interface MediaConsentResult {
+  ok: boolean;
+  sessionId?: string;
+  partnerId?: number;
+  unlocked: boolean;
+  alreadyConsented?: boolean;
+}
+
+export interface ActiveRoomSummary {
+  shortId: string;
+  ageMs: number;
+  idleMs: number;
+  mediaUnlocked: boolean;
+  messagePairs: number;
+}
+
+export interface BotMetrics {
+  totalMatches: number;
+  totalEnded: number;
+  totalIdleTimeouts: number;
+  totalSpamBlocked: number;
+  totalIcebreakers: number;
+  totalMediaUnlocks: number;
 }
 
 export interface MatchmakerOptions {
@@ -35,6 +66,8 @@ export interface MatchmakerOptions {
   interestFallbackMs?: number;
   /** How long (ms) both users must wait before the previous partner may be paired again. */
   repeatCooldownMs?: number;
+  /** How long (ms) a silent chat stays open before auto-closing (0 disables). */
+  idleTimeoutMs?: number;
   now?: () => number;
 }
 
@@ -50,12 +83,17 @@ interface ActiveSession {
   userB: number;
   sharedInterests: string[];
   startedAt: number;
+  lastActivityAt: number;
   /** Maps `${senderId}:${senderMsgId}` -> partner's copied messageId for reply sync. */
   relayMap: Map<string, number>;
   /** Originals and copies on both sides, so they can be deleted on session end. */
   messages: Array<{ chatId: number; messageId: number }>;
   /** Tracks which users have already submitted a report during this session. */
   reportedBy: Set<number>;
+  /** Tracks users who accepted mutual media unlock for this session. */
+  mediaConsent: Set<number>;
+  /** Relayed message count per user in this session (for first-N-messages spam shield). */
+  sentCount: Map<number, number>;
 }
 
 interface QueueEntry {
@@ -79,6 +117,15 @@ export class Matchmaker {
   private readonly reportersByTarget = new Map<number, Set<number>>();
   private readonly bannedUntil = new Map<number, number>();
 
+  private readonly metrics: BotMetrics = {
+    totalMatches: 0,
+    totalEnded: 0,
+    totalIdleTimeouts: 0,
+    totalSpamBlocked: 0,
+    totalIcebreakers: 0,
+    totalMediaUnlocks: 0,
+  };
+
   private readonly rateLimitMax: number;
   private readonly rateLimitWindowMs: number;
   private readonly reportBanThreshold: number;
@@ -86,6 +133,7 @@ export class Matchmaker {
   private readonly maxInterests: number;
   private readonly interestFallbackMs: number;
   private readonly repeatCooldownMs: number;
+  private readonly idleTimeoutMs: number;
   private readonly now: () => number;
 
   constructor(options: MatchmakerOptions) {
@@ -96,6 +144,7 @@ export class Matchmaker {
     this.maxInterests = options.maxInterests;
     this.interestFallbackMs = options.interestFallbackMs ?? 15_000;
     this.repeatCooldownMs = options.repeatCooldownMs ?? 30_000;
+    this.idleTimeoutMs = options.idleTimeoutMs ?? 20 * 60_000;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -210,8 +259,112 @@ export class Matchmaker {
     return matches;
   }
 
+  /**
+   * Ends active sessions that have been inactive for at least `idleTimeoutMs`.
+   */
+  sweepIdle(): IdleTimeoutResult[] {
+    if (this.idleTimeoutMs <= 0) return [];
+    const currentTime = this.now();
+    const seen = new Set<string>();
+    const expired: ActiveSession[] = [];
+
+    for (const session of this.sessions.values()) {
+      if (seen.has(session.id)) continue;
+      seen.add(session.id);
+      if (currentTime - session.lastActivityAt >= this.idleTimeoutMs) {
+        expired.push(session);
+      }
+    }
+
+    return expired.map((session) => {
+      this.sessions.delete(session.userA);
+      this.sessions.delete(session.userB);
+      this.lastPartner.set(session.userA, session.userB);
+      this.lastPartner.set(session.userB, session.userA);
+      this.metrics.totalEnded += 1;
+      this.metrics.totalIdleTimeouts += 1;
+      return {
+        userA: session.userA,
+        userB: session.userB,
+        messagesToDelete: session.messages,
+      };
+    });
+  }
+
   getSessionId(userId: number): string | undefined {
     return this.sessions.get(userId)?.id;
+  }
+
+  isMediaUnlocked(userId: number, globalAllowMedia: boolean): boolean {
+    if (globalAllowMedia) return true;
+    const session = this.sessions.get(userId);
+    if (!session) return false;
+    return session.mediaConsent.size >= 2;
+  }
+
+  grantMediaConsent(userId: number): MediaConsentResult {
+    const session = this.sessions.get(userId);
+    if (!session) {
+      return { ok: false, unlocked: false };
+    }
+
+    const partnerId = session.userA === userId ? session.userB : session.userA;
+    if (session.mediaConsent.has(userId)) {
+      return {
+        ok: true,
+        sessionId: session.id,
+        partnerId,
+        unlocked: session.mediaConsent.size >= 2,
+        alreadyConsented: true,
+      };
+    }
+
+    session.mediaConsent.add(userId);
+    session.lastActivityAt = this.now();
+    const unlocked = session.mediaConsent.size >= 2;
+    if (unlocked) {
+      this.metrics.totalMediaUnlocks += 1;
+    }
+
+    return {
+      ok: true,
+      sessionId: session.id,
+      partnerId,
+      unlocked,
+    };
+  }
+
+  declineMediaUnlock(userId: number): { ok: boolean; partnerId?: number } {
+    const session = this.sessions.get(userId);
+    if (!session) return { ok: false };
+    const partnerId = session.userA === userId ? session.userB : session.userA;
+    session.mediaConsent.clear();
+    return { ok: true, partnerId };
+  }
+
+  getSentCount(userId: number): number {
+    const session = this.sessions.get(userId);
+    if (!session) return 0;
+    return session.sentCount.get(userId) ?? 0;
+  }
+
+  recordSpamBlocked(): void {
+    this.metrics.totalSpamBlocked += 1;
+  }
+
+  recordIcebreaker(userId: number): boolean {
+    const session = this.sessions.get(userId);
+    if (!session) return false;
+    session.lastActivityAt = this.now();
+    this.metrics.totalIcebreakers += 1;
+    return true;
+  }
+
+  touchSession(userId: number): void {
+    const session = this.sessions.get(userId);
+    if (session) {
+      session.lastActivityAt = this.now();
+    }
   }
 
   endChat(userId: number): EndResult {
@@ -227,6 +380,7 @@ export class Matchmaker {
 
     this.lastPartner.set(session.userA, session.userB);
     this.lastPartner.set(session.userB, session.userA);
+    this.metrics.totalEnded += 1;
 
     return {
       ended: true,
@@ -248,6 +402,9 @@ export class Matchmaker {
   ): void {
     const session = this.sessions.get(senderId);
     if (!session) return;
+
+    session.lastActivityAt = this.now();
+    session.sentCount.set(senderId, (session.sentCount.get(senderId) ?? 0) + 1);
 
     session.relayMap.set(`${senderId}:${senderMessageId}`, recipientMessageId);
     session.relayMap.set(`${recipientId}:${recipientMessageId}`, senderMessageId);
@@ -352,6 +509,29 @@ export class Matchmaker {
     return active;
   }
 
+  getActiveRoomsSummary(): ActiveRoomSummary[] {
+    const currentTime = this.now();
+    const seen = new Set<string>();
+    const rooms: ActiveRoomSummary[] = [];
+
+    for (const session of this.sessions.values()) {
+      if (seen.has(session.id)) continue;
+      seen.add(session.id);
+      rooms.push({
+        shortId: session.id.slice(0, 8),
+        ageMs: currentTime - session.startedAt,
+        idleMs: currentTime - session.lastActivityAt,
+        mediaUnlocked: session.mediaConsent.size >= 2,
+        messagePairs: Math.floor(session.messages.length / 2),
+      });
+    }
+    return rooms;
+  }
+
+  getMetrics(): BotMetrics {
+    return { ...this.metrics };
+  }
+
   getStats(): { searching: number; chatting: number; activeRooms: number } {
     const activeRooms = this.sessions.size / 2;
     return {
@@ -371,18 +551,23 @@ export class Matchmaker {
   }
 
   private createSession(userA: number, userB: number, sharedInterests: string[]): ActiveSession {
+    const startedAt = this.now();
     const session: ActiveSession = {
       id: randomUUID(),
       userA,
       userB,
       sharedInterests,
-      startedAt: this.now(),
+      startedAt,
+      lastActivityAt: startedAt,
       relayMap: new Map(),
       messages: [],
       reportedBy: new Set(),
+      mediaConsent: new Set(),
+      sentCount: new Map(),
     };
     this.sessions.set(userA, session);
     this.sessions.set(userB, session);
+    this.metrics.totalMatches += 1;
     return session;
   }
 

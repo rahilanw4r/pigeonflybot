@@ -33,6 +33,8 @@ async function main(): Promise<void> {
     { command: "search", description: "Find a random stranger" },
     { command: "next", description: "Skip to a new stranger" },
     { command: "stop", description: "Leave the chat or cancel search" },
+    { command: "icebreaker", description: "Send a conversation starter" },
+    { command: "media", description: "Request mutual media unlock" },
     { command: "interests", description: "Set topics to match by interest" },
     { command: "report", description: "Report your current chat partner" },
     { command: "stats", description: "Show live queue and chat counts" },
@@ -40,7 +42,7 @@ async function main(): Promise<void> {
   ]);
 
   console.log(
-    `PigeonFly starting (media=${config.allowMedia ? "on" : "off"}, deleteOnEnd=${config.deleteOnEnd ? "on" : "off"})`,
+    `PigeonFly starting (media=${config.allowMedia ? "on" : "mutual"}, deleteOnEnd=${config.deleteOnEnd ? "on" : "off"}, adminBadge=${config.showAdminBadge ? "on" : "off"}, spamShield=${config.spamShieldMessages}, idleTimeoutMin=${Math.round(config.idleTimeoutMs / 60_000)})`,
   );
 
   await bot.start({
