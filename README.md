@@ -1,6 +1,6 @@
-# TwoGoatsOneChatBot 🐐🐐
+# PigeonFly 🕊
 
-Two random goats, one private chat. A Gen-Z vibe, privacy-first **anonymous 1-on-1 chat bot** for Telegram built with TypeScript and [grammY](https://grammy.dev/).
+`@PigeonFlyBot` — pass anonymous notes, one private chat at a time. A wholesome, privacy-first **anonymous 1-on-1 chat bot** for Telegram built with TypeScript and [grammY](https://grammy.dev/).
 
 ## Features
 
@@ -65,8 +65,8 @@ Set `ADMIN_IDS` in your environment (comma-separated Telegram user IDs) to enabl
 
 ### Docker
 ```bash
-docker build -t twogoatsonechatbot .
-docker run -d --name twogoatsonechatbot --env-file .env --restart unless-stopped twogoatsonechatbot
+docker build -t pigeonflybot .
+docker run -d --name pigeonflybot --env-file .env --restart unless-stopped pigeonflybot
 ```
 
 ### Railway
@@ -83,6 +83,9 @@ Connect this GitHub repo to [Railway](https://railway.app/) — it automatically
 ## Privacy Note
 
 Inside a standard Telegram bot chat, Telegram's Bot API delivers messages in plaintext to your bot server over HTTPS so it can relay them. This bot **never stores or logs message content** and hides each user's identity from the other, though true end-to-end encryption (E2EE) would require a separate Telegram Mini App using client-side encryption.
+
+- Read the full [Privacy Policy](PRIVACY.md)
+- Live GitHub Pages URL (after enabling Pages): `https://rahilanw4r.github.io/pigeonflybot/`
 
 ## Contributors
 

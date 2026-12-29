@@ -40,7 +40,7 @@ async function main(): Promise<void> {
   ]);
 
   console.log(
-    `TwoGoatsOneChatBot starting (media=${config.allowMedia ? "on" : "off"}, deleteOnEnd=${config.deleteOnEnd ? "on" : "off"})`,
+    `PigeonFly starting (media=${config.allowMedia ? "on" : "off"}, deleteOnEnd=${config.deleteOnEnd ? "on" : "off"})`,
   );
 
   await bot.start({

@@ -1,7 +1,7 @@
 {
-  "name": "twogoatsonechatbot",
+  "name": "pigeonflybot",
   "version": "1.0.0",
-  "description": "TwoGoatsOneChatBot — Gen-Z vibe, privacy-first anonymous 1-on-1 Telegram chat bot",
+  "description": "PigeonFly (@PigeonFlyBot) — wholesome, privacy-first anonymous 1-on-1 Telegram chat bot",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {
