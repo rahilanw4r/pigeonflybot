@@ -1,5 +1,6 @@
 export interface BotConfig {
   botToken: string;
+  adminIds: number[];
   allowMedia: boolean;
   deleteOnEnd: boolean;
   rateLimitMax: number;
@@ -23,11 +24,24 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function parseAdminIds(value: string | undefined): number[] {
+  if (!value) return [];
+  const ids = new Set<number>();
+  for (const part of value.split(",")) {
+    const parsed = Number.parseInt(part.trim(), 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      ids.add(parsed);
+    }
+  }
+  return Array.from(ids);
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
   const botToken = env.BOT_TOKEN?.trim() ?? "";
 
   return {
     botToken,
+    adminIds: parseAdminIds(env.ADMIN_IDS),
     allowMedia: parseBool(env.ALLOW_MEDIA, false),
     deleteOnEnd: parseBool(env.DELETE_ON_END, true),
     rateLimitMax: parsePositiveInt(env.RATE_LIMIT_MAX, 8),

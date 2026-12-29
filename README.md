@@ -49,6 +49,28 @@ Two random goats, one private chat. A Gen-Z vibe, privacy-first **Omegle-style a
    npm start
    ```
 
+## Admin Commands
+
+Set `ADMIN_IDS` in your environment (comma-separated Telegram user IDs) to enable moderation commands:
+
+| Command | Action |
+| --- | --- |
+| `/admin` | Show live room/queue/ban counts and active settings |
+| `/bans` | List currently banned users and remaining time |
+| `/ban <userId> [minutes]` | Temporarily ban a user (and end their active chat) |
+| `/unban <userId>` | Remove a ban and clear their report counter |
+
+## Deployment
+
+### Docker
+```bash
+docker build -t twogoatsonechatbot .
+docker run -d --name twogoatsonechatbot --env-file .env --restart unless-stopped twogoatsonechatbot
+```
+
+### Railway
+Connect this GitHub repo to [Railway](https://railway.app/) — it automatically detects `railway.json` and `Dockerfile`. Just set `BOT_TOKEN` (and optionally `ADMIN_IDS`) in the service variables.
+
 ## Scripts
 
 - `npm run dev` — Run with live reload (`tsx watch`)

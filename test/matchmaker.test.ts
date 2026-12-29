@@ -143,4 +143,26 @@ describe("Matchmaker", () => {
     time = 31_000;
     assert.equal(mm.enqueue(99).status, "waiting");
   });
+
+  it("supports admin manual ban, active ban listing, and unban", () => {
+    let time = 0;
+    const mm = createMatchmaker({ now: () => time, banDurationMs: 60_000 });
+
+    mm.enqueue(10);
+    mm.enqueue(20);
+    const end = mm.banUser(20, 45_000);
+    assert.equal(end.ended, true);
+    assert.equal(end.partnerId, 10);
+
+    const bans = mm.getActiveBans();
+    assert.equal(bans.length, 1);
+    assert.equal(bans[0].userId, 20);
+    assert.equal(bans[0].remainingMs, 45_000);
+    assert.equal(mm.enqueue(20).status, "banned");
+
+    assert.equal(mm.unbanUser(20), true);
+    assert.equal(mm.unbanUser(20), false);
+    assert.equal(mm.getActiveBans().length, 0);
+    assert.equal(mm.enqueue(20).status, "waiting");
+  });
 });
