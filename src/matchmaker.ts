@@ -290,6 +290,28 @@ export class Matchmaker {
     };
   }
 
+  banUser(userId: number, durationMs = this.banDurationMs): EndResult {
+    this.bannedUntil.set(userId, this.now() + durationMs);
+    return this.endChat(userId);
+  }
+
+  unbanUser(userId: number): boolean {
+    const hadBan = this.bannedUntil.delete(userId);
+    this.reportersByTarget.delete(userId);
+    return hadBan;
+  }
+
+  getActiveBans(): Array<{ userId: number; remainingMs: number }> {
+    const active: Array<{ userId: number; remainingMs: number }> = [];
+    for (const userId of Array.from(this.bannedUntil.keys())) {
+      const remainingMs = this.getBanRemainingMs(userId);
+      if (remainingMs > 0) {
+        active.push({ userId, remainingMs });
+      }
+    }
+    return active;
+  }
+
   getStats(): { searching: number; chatting: number; activeRooms: number } {
     const activeRooms = this.sessions.size / 2;
     return {

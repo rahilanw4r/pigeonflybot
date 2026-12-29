@@ -63,6 +63,9 @@ export interface CreatedBot {
 
 export function createBot(config: BotConfig): CreatedBot {
   const bot = new Bot(config.botToken);
+  const adminSet = new Set(config.adminIds);
+  const isAdmin = (userId: number | undefined): boolean =>
+    userId !== undefined && adminSet.has(userId);
   const matchmaker = new Matchmaker({
     rateLimitMax: config.rateLimitMax,
     rateLimitWindowMs: config.rateLimitWindowMs,
@@ -333,6 +336,82 @@ export function createBot(config: BotConfig): CreatedBot {
   bot.command("stats", handleStats);
   bot.command("report", handleReportPrompt);
   bot.command("interests", (ctx) => handleInterests(ctx, ctx.match));
+
+  // Admin-only moderation commands (configured via ADMIN_IDS env var).
+  bot.command("admin", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return;
+    const stats = matchmaker.getStats();
+    const bans = matchmaker.getActiveBans();
+    await ctx.reply(
+      "Admin Panel — TwoGoatsOneChatBot\n\n" +
+        `• Waiting in queue: ${stats.searching}\n` +
+        `• Active rooms: ${stats.activeRooms}\n` +
+        `• Active bans: ${bans.length}\n` +
+        `• Media allowed: ${config.allowMedia ? "yes" : "no"}\n` +
+        `• Auto-delete on end: ${config.deleteOnEnd ? "yes" : "no"}\n\n` +
+        "Commands:\n" +
+        "/bans — List active bans\n" +
+        "/ban <userId> [minutes] — Temp ban user\n" +
+        "/unban <userId> — Remove ban",
+    );
+  });
+
+  bot.command("bans", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return;
+    const bans = matchmaker.getActiveBans();
+    if (bans.length === 0) {
+      await ctx.reply("No active bans right now.");
+      return;
+    }
+    const lines = bans.map(
+      (b) => `• ${b.userId} — ${formatDuration(b.remainingMs)} remaining`,
+    );
+    await ctx.reply(`Active bans (${bans.length}):\n${lines.join("\n")}`);
+  });
+
+  bot.command("ban", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return;
+    const parts = (ctx.match ?? "").trim().split(/\s+/).filter(Boolean);
+    const targetId = Number.parseInt(parts[0] ?? "", 10);
+    if (!Number.isFinite(targetId) || targetId <= 0) {
+      await ctx.reply("Usage: /ban <userId> [minutes]");
+      return;
+    }
+    const minutes = parts[1] ? Number.parseInt(parts[1], 10) : 0;
+    const durationMs =
+      Number.isFinite(minutes) && minutes > 0
+        ? minutes * 60_000
+        : config.banDurationMs;
+
+    const end = matchmaker.banUser(targetId, durationMs);
+    if (end.ended && end.partnerId !== undefined) {
+      await safeSend(end.partnerId, "The stranger left the chat.", {
+        reply_markup: idleKeyboard(),
+      });
+      void cleanupMessages(end.messagesToDelete);
+    }
+    await safeSend(
+      targetId,
+      `Your account has been temporarily restricted for ${formatDuration(durationMs)}.`,
+      { reply_markup: idleKeyboard() },
+    );
+    await ctx.reply(`Banned ${targetId} for ${formatDuration(durationMs)}.`);
+  });
+
+  bot.command("unban", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return;
+    const targetId = Number.parseInt((ctx.match ?? "").trim(), 10);
+    if (!Number.isFinite(targetId) || targetId <= 0) {
+      await ctx.reply("Usage: /unban <userId>");
+      return;
+    }
+    const removed = matchmaker.unbanUser(targetId);
+    await ctx.reply(
+      removed
+        ? `Unbanned ${targetId} and cleared their report count.`
+        : `User ${targetId} was not banned.`,
+    );
+  });
 
   bot.callbackQuery("report:cancel", async (ctx) => {
     await ctx.answerCallbackQuery({ text: "Report canceled." });
