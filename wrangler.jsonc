@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "pigeon-fly-bot",
+  "main": "src/cloudflare.ts",
+  "compatibility_date": "2026-12-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [
+      { "name": "MATCHMAKER", "class_name": "PigeonFlyCoordinator" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["PigeonFlyCoordinator"] }
+  ]
+}
