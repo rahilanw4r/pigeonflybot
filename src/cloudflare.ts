@@ -30,7 +30,7 @@ interface Env {
   MAX_INTERESTS?: string;
   IDLE_TIMEOUT_MINUTES?: string;
   SPAM_SHIELD_MESSAGES?: string;
-  MATCHMAKER: DurableObjectNamespace<PigeonFlyCoordinator>;
+  MATCHMAKER: DurableNamespace<PigeonFlyCoordinator>;
 }
 
 interface StoredMatchmakerState {
@@ -90,14 +90,16 @@ function botConfig(env: Env): BotConfig {
   };
 }
 
-export class PigeonFlyCoordinator extends DurableObject<Env> {
-  private readonly created = createBot(botConfig(this.env));
+export class PigeonFlyCoordinator {
+  private readonly ctx: DurableState;
+  private readonly created: ReturnType<typeof createBot>;
   private readonly ready: Promise<void>;
   private readonly processedUpdateIds = new Set<number>();
   private tail: Promise<void> = Promise.resolve();
 
-  constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+  constructor(ctx: DurableState, env: Env) {
+    this.ctx = ctx;
+    this.created = createBot(botConfig(env));
     this.ready = ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get<StoredCoordinatorState>("coordinator-state");
       if (saved) {
