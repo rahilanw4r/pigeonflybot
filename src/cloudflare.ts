@@ -101,6 +101,9 @@ export class PigeonFlyCoordinator {
     this.ctx = ctx;
     this.created = createBot(botConfig(env));
     this.ready = ctx.blockConcurrencyWhile(async () => {
+      // Webhook mode does not call bot.start(), so initialize grammY explicitly
+      // before handleUpdate() or any Bot API calls that rely on botInfo.
+      await this.created.bot.init();
       const saved = await ctx.storage.get<StoredCoordinatorState>("coordinator-state");
       if (saved) {
         Object.assign(this.created.matchmaker, saved.matchmaker);
