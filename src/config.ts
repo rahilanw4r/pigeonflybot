@@ -1,6 +1,7 @@
 export interface BotConfig {
   botToken: string;
   adminIds: number[];
+  showAdminBadge: boolean;
   allowMedia: boolean;
   deleteOnEnd: boolean;
   rateLimitMax: number;
@@ -8,6 +9,8 @@ export interface BotConfig {
   reportBanThreshold: number;
   banDurationMs: number;
   maxInterests: number;
+  idleTimeoutMs: number;
+  spamShieldMessages: number;
 }
 
 function parseBool(value: string | undefined, fallback: boolean): boolean {
@@ -36,12 +39,20 @@ function parseAdminIds(value: string | undefined): number[] {
   return Array.from(ids);
 }
 
+function parseNonNegativeInt(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === "") return fallback;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
   const botToken = env.BOT_TOKEN?.trim() ?? "";
+  const idleMinutes = parseNonNegativeInt(env.IDLE_TIMEOUT_MINUTES, 20);
 
   return {
     botToken,
     adminIds: parseAdminIds(env.ADMIN_IDS),
+    showAdminBadge: parseBool(env.SHOW_ADMIN_BADGE, true),
     allowMedia: parseBool(env.ALLOW_MEDIA, false),
     deleteOnEnd: parseBool(env.DELETE_ON_END, true),
     rateLimitMax: parsePositiveInt(env.RATE_LIMIT_MAX, 8),
@@ -49,5 +60,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     reportBanThreshold: parsePositiveInt(env.REPORT_BAN_THRESHOLD, 3),
     banDurationMs: parsePositiveInt(env.BAN_DURATION_MS, 60 * 60 * 1000),
     maxInterests: parsePositiveInt(env.MAX_INTERESTS, 5),
+    idleTimeoutMs: idleMinutes * 60_000,
+    spamShieldMessages: parseNonNegativeInt(env.SPAM_SHIELD_MESSAGES, 3),
   };
 }

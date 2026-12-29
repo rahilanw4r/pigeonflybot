@@ -13,7 +13,11 @@
 - **Replies, Edits & Typing Indicator** — Preserves replies and text edits across anonymous chats.
 - **Identity Leak Guard** — Contacts, locations, venues and polls are never relayed.
 - **Safety Controls** — Sliding-window rate limiting, report confirmation prompt, and temporary cooldown bans after unique reports reach the threshold.
-- **Text-Only Default** — Non-text media is blocked by default; set `ALLOW_MEDIA=true` to allow photos, stickers, voice notes, and more.
+- **Mutual Media Unlock** — Text-only by default; either user can tap `📎 Media` (or `/media`) and media unlocks only when **both** accept.
+- **First-Message Spam Shield** — Blocks URLs, `@usernames`, and phone numbers in a user's first `SPAM_SHIELD_MESSAGES` messages per chat (admins exempt).
+- **Icebreaker Prompts** — Tap `💬 Icebreaker` (or `/icebreaker`) to drop a fun conversation starter for both strangers.
+- **Auto-Idle Timeout** — Closes inactive chats after `IDLE_TIMEOUT_MINUTES` (default 20 min) and runs auto-delete cleanup.
+- **Verified Admin Badge** — When an admin ID connects with a stranger, the stranger is notified they're chatting with a PigeonFly Admin (toggleable via `SHOW_ADMIN_BADGE` or `/adminbadge`).
 
 ## Commands
 
@@ -23,6 +27,8 @@
 | `/search` | Find a random stranger |
 | `/next` | Skip to a new stranger |
 | `/stop` | Leave the chat or cancel search |
+| `/icebreaker` | Send a conversation starter to both users |
+| `/media` | Request mutual media unlock for this chat |
 | `/interests [tags\|clear]` | Match by shared topics |
 | `/report` | Report your current partner |
 | `/stats` | Show live queue & active chat counts |
@@ -91,9 +97,13 @@ Inside a standard Telegram bot chat, Telegram's Bot API delivers messages in pla
 
 If you find PigeonFly useful, please give the repo a **★ star on GitHub**!
 
-- **Support the project:** [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=flat-square&logo=buy-me-a-coffee&logoColor=1c1917)](https://buymeacoffee.com/rahilanwar)
-- **GitHub:** [rahilanw4r/pigeonflybot](https://github.com/rahilanw4r/pigeonflybot) (issues & contributions welcome)
-- **Telegram:** [@RahilAnw4r](https://t.me/RahilAnw4r)
+- **Support the project:** [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=flat-square&logo=buy-me-a-coffee&logoColor=1c1917)](https://buymilanw4r)
+
+## Contributors
+
+- [Rahil Anwar](https://github.com/rahilanw4r) (creator)
+- [Claude](https://claude.com/claude-code), Anthropic's AI (bug fixes, privacy improvements, tests and CI)
+nw4r)
 - **X (Twitter):** [@RahilAnw4r](https://x.com/RahilAnw4r)
 - **LinkedIn:** [linkedin.com/in/rahilanw4r](https://www.linkedin.com/in/rahilanw4r)
 

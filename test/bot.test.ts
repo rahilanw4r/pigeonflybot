@@ -5,9 +5,18 @@ import { loadConfig } from "../src/config.js";
 
 type Call = { method: string; payload: any };
 
-function setup() {
+function setup(envOverrides?: Record<string, string>) {
   const calls: Call[] = [];
-  const created = createBot(loadConfig({ BOT_TOKEN: "1:test", ALLOW_MEDIA: "true" }));
+  const created = createBot(
+    loadConfig({
+      BOT_TOKEN: "1:test",
+      ALLOW_MEDIA: "false",
+      ADMIN_IDS: "999",
+      SHOW_ADMIN_BADGE: "true",
+      SPAM_SHIELD_MESSAGES: "2",
+      ...envOverrides,
+    }),
+  );
   created.bot.botInfo = { id: 1, is_bot: true, first_name: "t", username: "t_bot" } as any;
   let nextId = 1000;
   created.bot.api.config.use(async (_prev, method, payload) => {
@@ -43,7 +52,7 @@ function setup() {
 
 describe("bot", () => {
   it("relays text and edits, then deletes both sides", async () => {
-    const t = setup();
+    const t = setup({ ALLOW_MEDIA: "true" });
     t.matchmaker.enqueue(10);
     t.matchmaker.enqueue(20);
     await t.message(10, 5, { text: "hi" });
@@ -58,7 +67,7 @@ describe("bot", () => {
   });
 
   it("never relays contacts or locations", async () => {
-    const t = setup();
+    const t = setup({ ALLOW_MEDIA: "true" });
     t.matchmaker.enqueue(10);
     t.matchmaker.enqueue(20);
     await t.message(10, 5, { contact: { phone_number: "0", first_name: "x" } });
@@ -67,7 +76,7 @@ describe("bot", () => {
   });
 
   it("ignores a report button left over from an earlier chat", async () => {
-    const t = setup();
+    const t = setup({ ALLOW_MEDIA: "true" });
     t.matchmaker.enqueue(10);
     t.matchmaker.enqueue(20);
     const oldSession = t.matchmaker.getSessionId(10);
@@ -80,5 +89,87 @@ describe("bot", () => {
 
     await t.press(10, `report:confirm:${t.matchmaker.getSessionId(10)}`);
     assert.equal(t.matchmaker.getUserState(10), "idle");
+  });
+
+  it("supports mutual media unlock per session", async () => {
+    const t = setup({ ALLOW_MEDIA: "false" });
+    t.matchmaker.enqueue(10);
+    t.matchmaker.enqueue(20);
+    const sessionId = t.matchmaker.getSessionId(10)!;
+
+    // Locked by default.
+    await t.message(10, 1, { sticker: { file_id: "s1" } });
+    assert.equal(t.calls.filter((c) => c.method === "copyMessage").length, 0);
+
+    // User 10 requests media unlock; still locked until 20 accepts.
+    await t.message(10, 2, { text: "/media", entities: [{ type: "bot_command", offset: 0, length: 6 }] });
+    await t.message(10, 3, { sticker: { file_id: "s2" } });
+    assert.equal(t.calls.filter((c) => c.method === "copyMessage").length, 0);
+
+    // User 20 accepts -> now unlocked for both.
+    await t.press(20, `media:accept:${sessionId}`);
+    await t.message(10, 4, { sticker: { file_id: "s3" } });
+    assert.equal(t.calls.filter((c) => c.method === "copyMessage").length, 1);
+  });
+
+  it("blocks links, usernames, and phone numbers in the first N messages", async () => {
+    const t = setup({ SPAM_SHIELD_MESSAGES: "2" });
+    t.matchmaker.enqueue(10);
+    t.matchmaker.enqueue(20);
+
+    await t.message(10, 1, { text: "check https://spam.example" });
+    await t.message(10, 2, { text: "dm me @spambot" });
+    await t.message(10, 3, { text: "call +91 98765 43210" });
+    assert.equal(t.calls.filter((c) => c.method === "copyMessage").length, 0);
+    assert.equal(t.matchmaker.getMetrics().totalSpamBlocked, 3);
+
+    // Two clean messages lift the shield.
+    await t.message(10, 4, { text: "hello!" });
+    await t.message(10, 5, { text: "how are you?" });
+    await t.message(10, 6, { text: "check https://cool.example" });
+    assert.equal(t.calls.filter((c) => c.method === "copyMessage").length, 3);
+  });
+
+  it("sends icebreakers to both paired users", async () => {
+    const t = setup();
+    t.matchmaker.enqueue(10);
+    t.matchmaker.enqueue(20);
+
+    await t.message(10, 1, { text: "💬 Icebreaker" });
+    const sent = t.calls.filter(
+      (c) => c.method === "sendMessage" && String(c.payload.text).includes("Icebreaker:"),
+    );
+    assert.deepEqual(sent.map((c) => c.payload.chat_id).sort(), [10, 20]);
+    assert.equal(t.matchmaker.getMetrics().totalIcebreakers, 1);
+  });
+
+  it("shows Admin badge to stranger when matched with an Admin and gates admin commands", async () => {
+    const t = setup({ ADMIN_IDS: "999", SHOW_ADMIN_BADGE: "true" });
+
+    // Non-admin running /admincheck gets silently ignored.
+    await t.message(10, 1, { text: "/admincheck", entities: [{ type: "bot_command", offset: 0, length: 11 }] });
+    assert.equal(t.calls.length, 0);
+
+    // Admin running /admincheck gets confirmation.
+    await t.message(999, 1, { text: "/admincheck", entities: [{ type: "bot_command", offset: 0, length: 11 }] });
+    assert.ok(
+      t.calls.some(
+        (c) => c.method === "sendMessage" && c.payload.chat_id === 999 && String(c.payload.text).includes("verified"),
+      ),
+    );
+
+    // When Admin (999) matches with stranger (10), stranger sees Admin notice.
+    t.calls.length = 0;
+    await t.message(999, 2, { text: "/search", entities: [{ type: "bot_command", offset: 0, length: 7 }] });
+    await t.message(10, 2, { text: "/search", entities: [{ type: "bot_command", offset: 0, length: 7 }] });
+
+    const strangerMsg = t.calls.find(
+      (c) => c.method === "sendMessage" && c.payload.chat_id === 10 && String(c.payload.text).includes("Connected"),
+    );
+    const adminMsg = t.calls.find(
+      (c) => c.method === "sendMessage" && c.payload.chat_id === 999 && String(c.payload.text).includes("Connected"),
+    );
+    assert.ok(strangerMsg && String(strangerMsg.payload.text).includes("PigeonFly Admin"));
+    assert.ok(adminMsg && String(adminMsg.payload.text).includes("Admin badge is visible"));
   });
 });

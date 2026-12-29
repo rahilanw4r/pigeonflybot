@@ -199,4 +199,33 @@ describe("Matchmaker", () => {
     assert.equal(mm.sweep().length, 1);
     assert.equal(mm.getPartner(1), 2);
   });
+
+  it("closes idle chats after timeout and tracks anonymous metrics & rooms", () => {
+    let time = 0;
+    const mm = new Matchmaker({
+      rateLimitMax: 5,
+      rateLimitWindowMs: 1_000,
+      reportBanThreshold: 2,
+      banDurationMs: 60_000,
+      maxInterests: 5,
+      idleTimeoutMs: 10_000,
+      now: () => time,
+    });
+
+    mm.enqueue(1);
+    mm.enqueue(2);
+    mm.recordRelayedMessage(1, 10, 2, 20);
+    assert.equal(mm.getActiveRoomsSummary().length, 1);
+    assert.equal(mm.getActiveRoomsSummary()[0].messagePairs, 1);
+
+    time = 9_000;
+    assert.equal(mm.sweepIdle().length, 0);
+    time = 10_000;
+    const expired = mm.sweepIdle();
+    assert.equal(expired.length, 1);
+    assert.equal(mm.getUserState(1), "idle");
+    assert.equal(mm.getMetrics().totalIdleTimeouts, 1);
+    assert.equal(mm.getMetrics().totalMatches, 1);
+    assert.equal(mm.getMetrics().totalEnded, 1);
+  });
 });

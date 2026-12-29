@@ -9,6 +9,31 @@ const BTN_STOP = "🛑 Stop";
 const BTN_INTERESTS = "🏷 Interests";
 const BTN_REPORT = "⚠️ Report";
 const BTN_STATS = "📊 Status";
+const BTN_ICEBREAKER = "💬 Icebreaker";
+const BTN_MEDIA = "📎 Media";
+
+const ICEBREAKERS = [
+  "What's a small thing that genuinely made your week better?",
+  "If you could teleport anywhere for one dinner tonight, where are we going?",
+  "What's your most controversial food opinion?",
+  "What song have you been replaying lately?",
+  "Are you more of a late-night overthinker or an early-morning person?",
+  "What's a movie or show you wish you could watch for the first time again?",
+  "If you had a whole free weekend with zero obligations, what would you do?",
+  "What's the last rabbit hole you fell down online?",
+  "Tea, coffee, or pure chaos?",
+  "What's one skill you'd love to master instantly?",
+  "What's a comfort hobby you always come back to?",
+  "Would you rather know every language on Earth or play every instrument?",
+];
+
+const URL_REGEX = /(?:https?:\/\/|www\.|t\.me\/|telegram\.me\/)\S+/i;
+const USERNAME_REGEX = /(?:^|\s)@[a-zA-Z][a-zA-Z0-9_]{3,}\b/;
+const PHONE_REGEX = /(?:\+?\d[\s\-().]*){7,}/;
+
+export function containsBlockedContactInfo(text: string): boolean {
+  return URL_REGEX.test(text) || USERNAME_REGEX.test(text) || PHONE_REGEX.test(text);
+}
 
 function idleKeyboard(): Keyboard {
   return new Keyboard()
@@ -28,6 +53,9 @@ function chattingKeyboard(): Keyboard {
     .text(BTN_NEXT)
     .text(BTN_STOP)
     .row()
+    .text(BTN_ICEBREAKER)
+    .text(BTN_MEDIA)
+    .row()
     .text(BTN_REPORT)
     .resized();
 }
@@ -37,6 +65,12 @@ function reportConfirmKeyboard(sessionId: string): InlineKeyboard {
     // Bound to one chat, so an old button cannot report a later partner.
     .text("Confirm Report & Leave", `report:confirm:${sessionId}`)
     .text("Cancel", "report:cancel");
+}
+
+function mediaUnlockKeyboard(sessionId: string): InlineKeyboard {
+  return new InlineKeyboard()
+    .text("Accept Media", `media:accept:${sessionId}`)
+    .text("Keep Text-Only", `media:decline:${sessionId}`);
 }
 
 function formatDuration(ms: number): string {
@@ -60,21 +94,24 @@ function isBlockedByUserError(err: unknown): boolean {
 export interface CreatedBot {
   bot: Bot;
   matchmaker: Matchmaker;
-  /** Matches queued users who became eligible while waiting. */
+  /** Matches queued users who became eligible and closes idle chats. */
   sweepQueue: () => Promise<void>;
 }
 
 export function createBot(config: BotConfig): CreatedBot {
   const bot = new Bot(config.botToken);
   const adminSet = new Set(config.adminIds);
+  let showAdminBadge = config.showAdminBadge;
   const isAdmin = (userId: number | undefined): boolean =>
     userId !== undefined && adminSet.has(userId);
+
   const matchmaker = new Matchmaker({
     rateLimitMax: config.rateLimitMax,
     rateLimitWindowMs: config.rateLimitWindowMs,
     reportBanThreshold: config.reportBanThreshold,
     banDurationMs: config.banDurationMs,
     maxInterests: config.maxInterests,
+    idleTimeoutMs: config.idleTimeoutMs,
   });
 
   // Only allow private 1-on-1 chats with the bot.
@@ -124,22 +161,44 @@ export function createBot(config: BotConfig): CreatedBot {
     }
   }
 
+  function buildMatchMessage(
+    sharedInterests: string[],
+    partnerIsAdmin: boolean,
+    selfIsAdmin: boolean,
+  ): string {
+    const sharedText =
+      sharedInterests.length > 0
+        ? `\nShared interests: ${sharedInterests.map((t) => `#${t}`).join(" ")}`
+        : "";
+    let badgeText = "";
+    if (showAdminBadge) {
+      if (partnerIsAdmin && selfIsAdmin) {
+        badgeText = "\n\n🛡 Both participants are PigeonFly Admins.";
+      } else if (partnerIsAdmin) {
+        badgeText = "\n\n🛡 Notice: You are chatting with a PigeonFly Admin.";
+      } else if (selfIsAdmin) {
+        badgeText = "\n\n🛡 Your Admin badge is visible to this stranger.";
+      }
+    }
+    return (
+      `Connected to a stranger! Say hi.${sharedText}${badgeText}\n\n` +
+      `Your identity is hidden. Use /icebreaker for a prompt, /media to unlock media together, /next to skip, or /stop to leave.`
+    );
+  }
+
   async function notifyMatched(
     userA: number,
     userB: number,
     sharedInterests: string[],
   ): Promise<void> {
-    const sharedText =
-      sharedInterests.length > 0
-        ? `\nShared interests: ${sharedInterests.map((t) => `#${t}`).join(" ")}`
-        : "";
-    const message =
-      `Connected to a stranger! Say hi.${sharedText}\n\n` +
-      `Your identity is hidden. Use /next for a new stranger or /stop to leave.`;
+    const adminA = isAdmin(userA);
+    const adminB = isAdmin(userB);
+    const messageA = buildMatchMessage(sharedInterests, adminB, adminA);
+    const messageB = buildMatchMessage(sharedInterests, adminA, adminB);
 
     const [okA, okB] = await Promise.all([
-      safeSend(userA, message, { reply_markup: chattingKeyboard() }),
-      safeSend(userB, message, { reply_markup: chattingKeyboard() }),
+      safeSend(userA, messageA, { reply_markup: chattingKeyboard() }),
+      safeSend(userB, messageB, { reply_markup: chattingKeyboard() }),
     ]);
 
     if (!okA || !okB) {
@@ -291,6 +350,70 @@ export function createBot(config: BotConfig): CreatedBot {
     );
   }
 
+  async function handleIcebreaker(ctx: Context): Promise<void> {
+    const userId = ctx.from?.id;
+    if (!userId) return;
+
+    const partnerId = matchmaker.getPartner(userId);
+    if (partnerId === undefined) {
+      await ctx.reply("Connect with a stranger first to drop an icebreaker!", {
+        reply_markup: keyboardFor(userId),
+      });
+      return;
+    }
+
+    if (!matchmaker.checkRateLimit(userId)) {
+      await ctx.reply("Slow down a bit before sending another icebreaker.");
+      return;
+    }
+
+    const prompt = ICEBREAKERS[Math.floor(Math.random() * ICEBREAKERS.length)];
+    matchmaker.recordIcebreaker(userId);
+    const text = `💬 Icebreaker:\n"${prompt}"`;
+    await Promise.all([
+      ctx.reply(text),
+      safeSend(partnerId, text),
+    ]);
+  }
+
+  async function handleMediaRequest(ctx: Context): Promise<void> {
+    const userId = ctx.from?.id;
+    if (!userId) return;
+
+    const partnerId = matchmaker.getPartner(userId);
+    const sessionId = matchmaker.getSessionId(userId);
+    if (partnerId === undefined || !sessionId) {
+      await ctx.reply("Connect with a stranger first to unlock media.", {
+        reply_markup: keyboardFor(userId),
+      });
+      return;
+    }
+
+    if (matchmaker.isMediaUnlocked(userId, config.allowMedia)) {
+      await ctx.reply("📎 Media is already unlocked for this chat! (Contacts, locations & polls stay blocked.)");
+      return;
+    }
+
+    const consent = matchmaker.grantMediaConsent(userId);
+    if (consent.unlocked) {
+      const msg = "📎 Media unlocked for this chat! (Contacts, locations & polls stay blocked.)";
+      await Promise.all([ctx.reply(msg), safeSend(partnerId, msg)]);
+      return;
+    }
+
+    if (consent.alreadyConsented) {
+      await ctx.reply("Waiting for the stranger to accept media unlock...");
+      return;
+    }
+
+    await ctx.reply("Media unlock requested! Waiting for the stranger to accept.");
+    await safeSend(
+      partnerId,
+      "📎 The stranger wants to unlock media (photos, stickers, voice notes) for this chat. Allow it?",
+      { reply_markup: mediaUnlockKeyboard(sessionId) },
+    );
+  }
+
   async function handleReportPrompt(ctx: Context): Promise<void> {
     const userId = ctx.from?.id;
     if (!userId) return;
@@ -316,7 +439,11 @@ export function createBot(config: BotConfig): CreatedBot {
   bot.command("start", async (ctx) => {
     const mediaNote = config.allowMedia
       ? "Text & media allowed — forwarding stays locked."
-      : "Text-only vibes — forwarding stays locked.";
+      : "Text-only by default — both users can unlock media with /media.";
+    const idleNote =
+      config.idleTimeoutMs > 0
+        ? `Silent chats auto-close after ${formatDuration(config.idleTimeoutMs)}.`
+        : "No automatic idle timeout.";
 
     await ctx.reply(
       "Welcome to PigeonFly 🕊\n" +
@@ -324,7 +451,8 @@ export function createBot(config: BotConfig): CreatedBot {
         "• No username, name, phone, or profile ever shared.\n" +
         "• Messages live in memory only — nothing saved or logged.\n" +
         `• ${mediaNote}\n` +
-        `• ${config.deleteOnEnd ? "Messages auto-wipe on both sides when the chat ends." : "Use Telegram's clear chat anytime."}\n\n` +
+        `• ${config.deleteOnEnd ? "Messages auto-wipe on both sides when the chat ends." : "Use Telegram's clear chat anytime."}\n` +
+        `• ${idleNote}\n\n` +
         "Tap Find Stranger and send a note!",
       { reply_markup: keyboardFor(ctx.from?.id) },
     );
@@ -336,6 +464,8 @@ export function createBot(config: BotConfig): CreatedBot {
         "/search — Find a random stranger\n" +
         "/next — Skip to a new stranger\n" +
         "/stop — Leave the chat or cancel search\n" +
+        "/icebreaker — Send a conversation starter\n" +
+        "/media — Request mutual media unlock for this chat\n" +
         "/interests [tags|clear] — Match by shared topics\n" +
         "/report — Report your current partner\n" +
         "/stats — Show live queue & room counts",
@@ -348,25 +478,90 @@ export function createBot(config: BotConfig): CreatedBot {
   bot.command("stop", (ctx) => handleStop(ctx));
   bot.command("leave", (ctx) => handleStop(ctx));
   bot.command("stats", handleStats);
+  bot.command("icebreaker", handleIcebreaker);
+  bot.command("media", handleMediaRequest);
   bot.command("report", handleReportPrompt);
   bot.command("interests", (ctx) => handleInterests(ctx, ctx.match));
 
-  // Admin-only moderation commands (configured via ADMIN_IDS env var).
+  // Admin-only moderation & diagnostic commands (strictly gated by ADMIN_IDS env var).
   bot.command("admin", async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return;
     const stats = matchmaker.getStats();
     const bans = matchmaker.getActiveBans();
     await ctx.reply(
-      "Admin Panel — PigeonFly\n\n" +
+      "🛡 Admin Panel — PigeonFly\n\n" +
         `• Waiting in queue: ${stats.searching}\n` +
         `• Active rooms: ${stats.activeRooms}\n` +
         `• Active bans: ${bans.length}\n` +
-        `• Media allowed: ${config.allowMedia ? "yes" : "no"}\n` +
-        `• Auto-delete on end: ${config.deleteOnEnd ? "yes" : "no"}\n\n` +
-        "Commands:\n" +
+        `• Admin badge visible: ${showAdminBadge ? "on" : "off"}\n` +
+        `• Global media: ${config.allowMedia ? "on" : "mutual unlock"}\n` +
+        `• Auto-delete on end: ${config.deleteOnEnd ? "yes" : "no"}\n` +
+        `• Spam shield first N msgs: ${config.spamShieldMessages}\n` +
+        `• Idle timeout: ${config.idleTimeoutMs > 0 ? formatDuration(config.idleTimeoutMs) : "off"}\n\n` +
+        "Admin Commands:\n" +
+        "/admincheck — Verify admin access\n" +
+        "/adminbadge [on|off] — Toggle badge shown to strangers\n" +
+        "/rooms — Anonymous active room summary\n" +
+        "/metrics — Anonymous session counters\n" +
         "/bans — List active bans\n" +
         "/ban <userId> [minutes] — Temp ban user\n" +
         "/unban <userId> — Remove ban",
+    );
+  });
+
+  bot.command("admincheck", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return;
+    await ctx.reply(
+      `✅ Admin access verified.\n` +
+        `• Configured admins: ${adminSet.size}\n` +
+        `• Admin badge on match: ${showAdminBadge ? "enabled" : "disabled"}\n` +
+        `• Bot privacy mode: zero message logging`,
+    );
+  });
+
+  bot.command("adminbadge", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return;
+    const mode = (ctx.match ?? "").trim().toLowerCase();
+    if (mode === "on" || mode === "true" || mode === "1") {
+      showAdminBadge = true;
+      await ctx.reply("🛡 Admin badge is now ON — strangers will see when matched with an Admin.");
+      return;
+    }
+    if (mode === "off" || mode === "false" || mode === "0") {
+      showAdminBadge = false;
+      await ctx.reply("🛡 Admin badge is now OFF — you will match as a regular stranger.");
+      return;
+    }
+    await ctx.reply(
+      `Admin badge is currently ${showAdminBadge ? "ON" : "OFF"}.\nUsage: /adminbadge on | off`,
+    );
+  });
+
+  bot.command("rooms", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return;
+    const rooms = matchmaker.getActiveRoomsSummary();
+    if (rooms.length === 0) {
+      await ctx.reply("No active rooms right now.");
+      return;
+    }
+    const lines = rooms.map(
+      (r) =>
+        `• #${r.shortId} — age ${formatDuration(r.ageMs)}, idle ${formatDuration(r.idleMs)}, msgs ${r.messagePairs}, media ${r.mediaUnlocked || config.allowMedia ? "on" : "locked"}`,
+    );
+    await ctx.reply(`Active rooms (${rooms.length}, anonymous):\n${lines.join("\n")}`);
+  });
+
+  bot.command("metrics", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return;
+    const m = matchmaker.getMetrics();
+    await ctx.reply(
+      "📈 Anonymous Metrics (since restart):\n" +
+        `• Matches made: ${m.totalMatches}\n` +
+        `• Chats ended: ${m.totalEnded}\n` +
+        `• Idle timeouts: ${m.totalIdleTimeouts}\n` +
+        `• Spam shield blocks: ${m.totalSpamBlocked}\n` +
+        `• Icebreakers sent: ${m.totalIcebreakers}\n` +
+        `• Mutual media unlocks: ${m.totalMediaUnlocks}`,
     );
   });
 
@@ -427,6 +622,50 @@ export function createBot(config: BotConfig): CreatedBot {
     );
   });
 
+  bot.callbackQuery(/^media:accept:(.+)$/, async (ctx) => {
+    const userId = ctx.from.id;
+    const sessionId = matchmaker.getSessionId(userId);
+    if (!sessionId || ctx.match?.[1] !== sessionId) {
+      await ctx.answerCallbackQuery({ text: "That media request expired." });
+      await ctx.editMessageText("This media request has expired.").catch(() => undefined);
+      return;
+    }
+
+    const consent = matchmaker.grantMediaConsent(userId);
+    await ctx.answerCallbackQuery();
+    if (consent.unlocked && consent.partnerId !== undefined) {
+      await ctx
+        .editMessageText("📎 Media unlocked for this chat!")
+        .catch(() => undefined);
+      await safeSend(
+        consent.partnerId,
+        "📎 Both accepted — media is now unlocked for this chat! (Contacts, locations & polls stay blocked.)",
+      );
+      return;
+    }
+
+    await ctx
+      .editMessageText("Accepted! Waiting for the stranger to accept too.")
+      .catch(() => undefined);
+  });
+
+  bot.callbackQuery(/^media:decline:(.+)$/, async (ctx) => {
+    const userId = ctx.from.id;
+    const sessionId = matchmaker.getSessionId(userId);
+    if (!sessionId || ctx.match?.[1] !== sessionId) {
+      await ctx.answerCallbackQuery({ text: "That media request expired." });
+      await ctx.editMessageText("This media request has expired.").catch(() => undefined);
+      return;
+    }
+
+    const declined = matchmaker.declineMediaUnlock(userId);
+    await ctx.answerCallbackQuery({ text: "Keeping chat text-only." });
+    await ctx.editMessageText("Media stayed locked (text-only).").catch(() => undefined);
+    if (declined.partnerId !== undefined) {
+      await safeSend(declined.partnerId, "The stranger prefers to keep this chat text-only.");
+    }
+  });
+
   bot.callbackQuery("report:cancel", async (ctx) => {
     await ctx.answerCallbackQuery({ text: "Report canceled." });
     await ctx.editMessageText("Report canceled.").catch(() => undefined);
@@ -484,6 +723,8 @@ export function createBot(config: BotConfig): CreatedBot {
   bot.hears(BTN_NEXT, handleNext);
   bot.hears(BTN_STOP, (ctx) => handleStop(ctx));
   bot.hears(BTN_INTERESTS, (ctx) => handleInterests(ctx));
+  bot.hears(BTN_ICEBREAKER, handleIcebreaker);
+  bot.hears(BTN_MEDIA, handleMediaRequest);
   bot.hears(BTN_REPORT, handleReportPrompt);
   bot.hears(BTN_STATS, handleStats);
 
@@ -510,20 +751,39 @@ export function createBot(config: BotConfig): CreatedBot {
 
     // Ignore unsupported commands sent during chat.
     if (message.text?.startsWith("/")) {
-      await ctx.reply("Unknown command. Use /next, /stop, /report, or /help.");
+      await ctx.reply("Unknown command. Use /next, /stop, /icebreaker, /media, /report, or /help.");
       return;
     }
 
-    // Enforce text-only mode if media is disabled.
+    // Enforce text-only mode unless globally enabled or mutually unlocked for this chat.
     const isTextMessage = typeof message.text === "string";
-    if (!config.allowMedia && !isTextMessage) {
-      await ctx.reply("Only text messages are allowed in this chat.");
+    const mediaAllowed = matchmaker.isMediaUnlocked(userId, config.allowMedia);
+    if (!mediaAllowed && !isTextMessage) {
+      await ctx.reply(
+        "This chat is text-only right now. Tap 📎 Media (or run /media) to ask your partner to unlock media together.",
+      );
       return;
     }
 
     // These can reveal who or where the sender is, even with media enabled.
     if (message.contact || message.location || message.venue || message.poll) {
       await ctx.reply("Contacts, locations and polls aren't sent, to keep you anonymous.");
+      return;
+    }
+
+    // Anti-spam shield: block links, @usernames, and phone numbers in the first N messages.
+    if (
+      message.text !== undefined &&
+      !isAdmin(userId) &&
+      config.spamShieldMessages > 0 &&
+      matchmaker.getSentCount(userId) < config.spamShieldMessages &&
+      containsBlockedContactInfo(message.text)
+    ) {
+      matchmaker.recordSpamBlocked();
+      const remaining = config.spamShieldMessages - matchmaker.getSentCount(userId);
+      await ctx.reply(
+        `🛡 For privacy & anti-spam, links, @usernames, and phone numbers are blocked in your first ${config.spamShieldMessages} messages (${remaining} left).`,
+      );
       return;
     }
 
@@ -582,16 +842,28 @@ export function createBot(config: BotConfig): CreatedBot {
     const copyId = matchmaker.resolveReplyMessageId(userId, edited.message_id);
     if (copyId === undefined || !matchmaker.checkRateLimit(userId)) return;
 
+    const mediaAllowed = matchmaker.isMediaUnlocked(userId, config.allowMedia);
     try {
       if (edited.text !== undefined) {
+        if (
+          !isAdmin(userId) &&
+          config.spamShieldMessages > 0 &&
+          matchmaker.getSentCount(userId) <= config.spamShieldMessages &&
+          containsBlockedContactInfo(edited.text)
+        ) {
+          matchmaker.recordSpamBlocked();
+          return;
+        }
         await bot.api.editMessageText(partnerId, copyId, edited.text, {
           entities: edited.entities,
         });
-      } else if (config.allowMedia && edited.caption !== undefined) {
+        matchmaker.touchSession(userId);
+      } else if (mediaAllowed && edited.caption !== undefined) {
         await bot.api.editMessageCaption(partnerId, copyId, {
           caption: edited.caption,
           caption_entities: edited.caption_entities,
         });
+        matchmaker.touchSession(userId);
       }
     } catch (err) {
       console.error("Failed to relay edit:", err instanceof Error ? err.message : err);
@@ -601,6 +873,15 @@ export function createBot(config: BotConfig): CreatedBot {
   async function sweepQueue(): Promise<void> {
     for (const { userA, userB, sharedInterests } of matchmaker.sweep()) {
       await notifyMatched(userA, userB, sharedInterests);
+    }
+
+    for (const expired of matchmaker.sweepIdle()) {
+      const msg = "Chat ended due to inactivity. Tap Find Stranger to connect again.";
+      await Promise.all([
+        safeSend(expired.userA, msg, { reply_markup: idleKeyboard() }),
+        safeSend(expired.userB, msg, { reply_markup: idleKeyboard() }),
+      ]);
+      void cleanupMessages(expired.messagesToDelete);
     }
   }
 
