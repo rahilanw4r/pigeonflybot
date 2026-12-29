@@ -30,6 +30,11 @@ interface StoredMatchmakerState {
   metrics: unknown;
 }
 
+interface StoredCoordinatorState {
+  matchmaker: StoredMatchmakerState;
+  processedUpdateIds: number[];
+}
+
 function positiveInt(value: string | undefined, fallback: number): number {
   const parsed = Number.parseInt(value ?? "", 10);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
@@ -73,14 +78,16 @@ function botConfig(env: Env): BotConfig {
 export class PigeonFlyCoordinator extends DurableObject<Env> {
   private readonly created = createBot(botConfig(this.env));
   private readonly ready: Promise<void>;
+  private readonly processedUpdateIds = new Set<number>();
   private tail: Promise<void> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.ready = ctx.blockConcurrencyWhile(async () => {
-      const saved = await ctx.storage.get<StoredMatchmakerState>("matchmaker");
+      const saved = await ctx.storage.get<StoredCoordinatorState>("coordinator-state");
       if (saved) {
-        Object.assign(this.created.matchmaker, saved);
+        Object.assign(this.created.matchmaker, saved.matchmaker);
+        for (const updateId of saved.processedUpdateIds) this.processedUpdateIds.add(updateId);
       } else {
         await this.created.bot.api.setMyCommands([
           { command: "search", description: "Find a random stranger" },
@@ -121,7 +128,10 @@ export class PigeonFlyCoordinator extends DurableObject<Env> {
   }
 
   private async persistAndSchedule(): Promise<void> {
-    await this.ctx.storage.put("matchmaker", this.snapshot());
+    await this.ctx.storage.put("coordinator-state", {
+      matchmaker: this.snapshot(),
+      processedUpdateIds: [...this.processedUpdateIds],
+    } satisfies StoredCoordinatorState);
     const stats = this.created.matchmaker.getStats();
     if (stats.searching > 0 || stats.chatting > 0) {
       await this.ctx.storage.setAlarm(Date.now() + 2_000);
@@ -142,8 +152,20 @@ export class PigeonFlyCoordinator extends DurableObject<Env> {
       } catch {
         return new Response("Invalid JSON", { status: 400 });
       }
+      const updateId = (update as { update_id?: unknown })?.update_id;
+      if (typeof updateId === "number" && this.processedUpdateIds.has(updateId)) {
+        return new Response("OK");
+      }
       try {
         await this.created.bot.handleUpdate(update as Parameters<typeof this.created.bot.handleUpdate>[0]);
+        if (typeof updateId === "number" && Number.isSafeInteger(updateId)) {
+          this.processedUpdateIds.add(updateId);
+          while (this.processedUpdateIds.size > 512) {
+            const oldest = this.processedUpdateIds.values().next().value;
+            if (oldest === undefined) break;
+            this.processedUpdateIds.delete(oldest);
+          }
+        }
         await this.persistAndSchedule();
         return new Response("OK");
       } catch (error) {
