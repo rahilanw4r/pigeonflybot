@@ -111,3 +111,9 @@ nw4r)
 
 - [Rahil Anwar](https://github.com/rahilanw4r) (creator)
 - [Claude](https://claude.com/claude-code), Anthropic's AI (bug fixes, privacy improvements, tests and CI)
+
+### Cloudflare Workers (Free plan)
+
+A separate webhook-based Cloudflare deployment is available. It uses a SQLite-backed Durable Object for persistent matchmaking state and Durable Object Alarms for queue and idle-chat cleanup. The Docker and Railway deployment paths remain supported.
+
+See [Cloudflare deployment guide](docs/CLOUDFLARE.md) for setup, required secrets, webhook configuration and GitHub Actions deployment.
