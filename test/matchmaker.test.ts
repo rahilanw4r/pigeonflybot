@@ -90,7 +90,10 @@ describe("Matchmaker", () => {
     const end = mm.endChat(1);
     assert.equal(end.ended, true);
     assert.equal(end.partnerId, 2);
-    assert.deepEqual(end.messagesToDelete, [{ chatId: 2, messageId: 202 }]);
+    assert.deepEqual(end.messagesToDelete, [
+      { chatId: 1, messageId: 101 },
+      { chatId: 2, messageId: 202 },
+    ]);
   });
 
   it("enforces sliding-window rate limits", () => {
@@ -164,5 +167,36 @@ describe("Matchmaker", () => {
     assert.equal(mm.unbanUser(20), false);
     assert.equal(mm.getActiveBans().length, 0);
     assert.equal(mm.enqueue(20).status, "waiting");
+  });
+
+  it("matches two waiting users with different interests after the fallback", () => {
+    let time = 0;
+    const mm = createMatchmaker({ now: () => time, interestFallbackMs: 10_000 });
+    mm.setInterests(1, ["music"]);
+    mm.setInterests(2, ["cooking"]);
+    mm.enqueue(1);
+    mm.enqueue(2);
+
+    time = 9_000;
+    assert.deepEqual(mm.sweep(), []);
+    mm.enqueue(1); // tapping search again must not reset the wait
+    time = 10_000;
+    assert.deepEqual(mm.sweep(), [{ userA: 1, userB: 2, sharedInterests: [] }]);
+  });
+
+  it("re-pairs the only two users after the repeat cooldown", () => {
+    let time = 0;
+    const mm = createMatchmaker({ now: () => time });
+    mm.enqueue(1);
+    mm.enqueue(2);
+    mm.endChat(1);
+    mm.enqueue(1);
+    mm.enqueue(2);
+
+    time = 29_000;
+    assert.equal(mm.sweep().length, 0);
+    time = 30_000;
+    assert.equal(mm.sweep().length, 1);
+    assert.equal(mm.getPartner(1), 2);
   });
 });

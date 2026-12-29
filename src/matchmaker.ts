@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 export type UserState = "idle" | "searching" | "chatting";
 
 export interface MatchResult {
@@ -31,7 +33,15 @@ export interface MatchmakerOptions {
   maxInterests: number;
   /** How long (ms) a user with interests waits for a topic match before falling back to any stranger. */
   interestFallbackMs?: number;
+  /** How long (ms) both users must wait before the previous partner may be paired again. */
+  repeatCooldownMs?: number;
   now?: () => number;
+}
+
+export interface SweepMatch {
+  userA: number;
+  userB: number;
+  sharedInterests: string[];
 }
 
 interface ActiveSession {
@@ -42,8 +52,8 @@ interface ActiveSession {
   startedAt: number;
   /** Maps `${senderId}:${senderMsgId}` -> partner's copied messageId for reply sync. */
   relayMap: Map<string, number>;
-  /** All copied message IDs created by the bot, so they can be deleted on session end. */
-  botMessages: Array<{ chatId: number; messageId: number }>;
+  /** Originals and copies on both sides, so they can be deleted on session end. */
+  messages: Array<{ chatId: number; messageId: number }>;
   /** Tracks which users have already submitted a report during this session. */
   reportedBy: Set<number>;
 }
@@ -53,7 +63,7 @@ interface QueueEntry {
   joinedAt: number;
 }
 
-const MAX_TRACKED_MESSAGES_PER_SESSION = 500;
+const MAX_TRACKED_MESSAGES_PER_SESSION = 2000;
 
 /**
  * Pure in-memory, zero-content-logging matchmaking engine for anonymous 1-on-1 chats.
@@ -68,7 +78,6 @@ export class Matchmaker {
   private readonly rateBuckets = new Map<number, number[]>();
   private readonly reportersByTarget = new Map<number, Set<number>>();
   private readonly bannedUntil = new Map<number, number>();
-  private sessionCounter = 0;
 
   private readonly rateLimitMax: number;
   private readonly rateLimitWindowMs: number;
@@ -76,6 +85,7 @@ export class Matchmaker {
   private readonly banDurationMs: number;
   private readonly maxInterests: number;
   private readonly interestFallbackMs: number;
+  private readonly repeatCooldownMs: number;
   private readonly now: () => number;
 
   constructor(options: MatchmakerOptions) {
@@ -85,6 +95,7 @@ export class Matchmaker {
     this.banDurationMs = options.banDurationMs;
     this.maxInterests = options.maxInterests;
     this.interestFallbackMs = options.interestFallbackMs ?? 15_000;
+    this.repeatCooldownMs = options.repeatCooldownMs ?? 30_000;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -154,11 +165,13 @@ export class Matchmaker {
       };
     }
 
-    // If already queued, remove and re-try matching cleanly.
-    this.removeFromQueue(userId);
+    // Searching again while queued keeps the original place and wait time.
+    const queued = this.queue.find((entry) => entry.userId === userId);
+    const entry = queued ?? { userId, joinedAt: this.now() };
 
-    const match = this.findBestCandidate(userId);
+    const match = this.findBestCandidate(entry);
     if (match) {
+      this.removeFromQueue(userId);
       this.removeFromQueue(match.candidateId);
       this.createSession(userId, match.candidateId, match.sharedInterests);
       return {
@@ -168,9 +181,37 @@ export class Matchmaker {
       };
     }
 
-    this.queue.push({ userId, joinedAt: this.now() });
-    this.queuedUsers.add(userId);
+    if (!queued) {
+      this.queue.push(entry);
+      this.queuedUsers.add(userId);
+    }
     return { status: "waiting" };
+  }
+
+  /**
+   * Pairs users already in the queue who have become eligible since they joined
+   * (interest fallback or repeat cooldown elapsed). Call this periodically.
+   */
+  sweep(): SweepMatch[] {
+    const matches: SweepMatch[] = [];
+    for (const entry of [...this.queue]) {
+      if (!this.queuedUsers.has(entry.userId)) continue;
+      const match = this.findBestCandidate(entry);
+      if (!match) continue;
+      this.removeFromQueue(entry.userId);
+      this.removeFromQueue(match.candidateId);
+      this.createSession(entry.userId, match.candidateId, match.sharedInterests);
+      matches.push({
+        userA: entry.userId,
+        userB: match.candidateId,
+        sharedInterests: match.sharedInterests,
+      });
+    }
+    return matches;
+  }
+
+  getSessionId(userId: number): string | undefined {
+    return this.sessions.get(userId)?.id;
   }
 
   endChat(userId: number): EndResult {
@@ -190,7 +231,7 @@ export class Matchmaker {
     return {
       ended: true,
       partnerId,
-      messagesToDelete: session.botMessages,
+      messagesToDelete: session.messages,
       wasSearching,
     };
   }
@@ -208,17 +249,16 @@ export class Matchmaker {
     const session = this.sessions.get(senderId);
     if (!session) return;
 
-    if (session.relayMap.size < MAX_TRACKED_MESSAGES_PER_SESSION) {
-      session.relayMap.set(`${senderId}:${senderMessageId}`, recipientMessageId);
-      session.relayMap.set(`${recipientId}:${recipientMessageId}`, senderMessageId);
-    }
+    session.relayMap.set(`${senderId}:${senderMessageId}`, recipientMessageId);
+    session.relayMap.set(`${recipientId}:${recipientMessageId}`, senderMessageId);
 
-    if (session.botMessages.length < MAX_TRACKED_MESSAGES_PER_SESSION) {
-      session.botMessages.push({
-        chatId: recipientId,
-        messageId: recipientMessageId,
-      });
-    }
+    session.messages.push(
+      { chatId: senderId, messageId: senderMessageId },
+      { chatId: recipientId, messageId: recipientMessageId },
+    );
+    // Keep the newest messages if a chat runs very long.
+    const overflow = session.messages.length - MAX_TRACKED_MESSAGES_PER_SESSION;
+    if (overflow > 0) session.messages.splice(0, overflow);
   }
 
   /**
@@ -331,15 +371,14 @@ export class Matchmaker {
   }
 
   private createSession(userA: number, userB: number, sharedInterests: string[]): ActiveSession {
-    this.sessionCounter += 1;
     const session: ActiveSession = {
-      id: `s_${this.sessionCounter}`,
+      id: randomUUID(),
       userA,
       userB,
       sharedInterests,
       startedAt: this.now(),
       relayMap: new Map(),
-      botMessages: [],
+      messages: [],
       reportedBy: new Set(),
     };
     this.sessions.set(userA, session);
@@ -347,74 +386,55 @@ export class Matchmaker {
     return session;
   }
 
+  /**
+   * Picks the best partner for `seeker`. Order of preference: most shared
+   * interests, then anyone eligible, then (after a cooldown) the previous partner.
+   */
   private findBestCandidate(
-    userId: number,
+    seeker: QueueEntry,
   ): { candidateId: number; sharedInterests: string[] } | undefined {
     const currentTime = this.now();
-    const userInterests = this.interests.get(userId);
-    const userLast = this.lastPartner.get(userId);
+    const userInterests = this.interests.get(seeker.userId);
 
     let bestShared: { candidateId: number; sharedInterests: string[] } | undefined;
-    let bestGeneral: { candidateId: number; sharedInterests: string[] } | undefined;
-    let bestRepeatShared: { candidateId: number; sharedInterests: string[] } | undefined;
-    let bestRepeatGeneral: { candidateId: number; sharedInterests: string[] } | undefined;
+    let general: number | undefined;
+    let repeat: { candidateId: number; sharedInterests: string[] } | undefined;
+
+    // A user with interests accepts a non-matching partner only after waiting.
+    const acceptsAnyone = (entry: QueueEntry): boolean =>
+      !this.interests.has(entry.userId) ||
+      currentTime - entry.joinedAt >= this.interestFallbackMs;
 
     for (const entry of this.queue) {
       const candidateId = entry.userId;
-      if (candidateId === userId) continue;
+      if (candidateId === seeker.userId) continue;
+      if (this.getBanRemainingMs(candidateId) > 0) continue;
 
-      if (this.getBanRemainingMs(candidateId) > 0) {
-        continue;
-      }
+      const shared = this.getSharedInterests(userInterests, this.interests.get(candidateId));
+      const eligible = shared.length > 0 || (acceptsAnyone(seeker) && acceptsAnyone(entry));
+      if (!eligible) continue;
 
-      const candidateInterests = this.interests.get(candidateId);
-      const shared = this.getSharedInterests(userInterests, candidateInterests);
       const isRepeat =
-        userLast === candidateId || this.lastPartner.get(candidateId) === userId;
+        this.lastPartner.get(seeker.userId) === candidateId ||
+        this.lastPartner.get(candidateId) === seeker.userId;
 
-      if (shared.length > 0) {
-        if (!isRepeat) {
-          if (!bestShared || shared.length > bestShared.sharedInterests.length) {
-            bestShared = { candidateId, sharedInterests: shared };
-          }
-        } else if (
-          !bestRepeatShared ||
-          shared.length > bestRepeatShared.sharedInterests.length
-        ) {
-          bestRepeatShared = { candidateId, sharedInterests: shared };
+      if (isRepeat) {
+        const waited = currentTime - Math.max(seeker.joinedAt, entry.joinedAt);
+        if (waited >= this.repeatCooldownMs) {
+          repeat ??= { candidateId, sharedInterests: shared };
         }
-        continue;
-      }
-
-      // If either side has interests set, only match generally once they've waited long enough
-      // or if neither side has interests.
-      const candidateHasInterests = Boolean(candidateInterests && candidateInterests.size > 0);
-      const userHasInterests = Boolean(userInterests && userInterests.size > 0);
-      const waitedLongEnough = currentTime - entry.joinedAt >= this.interestFallbackMs;
-
-      const eligibleForGeneral =
-        (!userHasInterests && !candidateHasInterests) || waitedLongEnough;
-
-      if (eligibleForGeneral) {
-        if (!isRepeat && !bestGeneral) {
-          bestGeneral = { candidateId, sharedInterests: [] };
-        } else if (isRepeat && !bestRepeatGeneral) {
-          bestRepeatGeneral = { candidateId, sharedInterests: [] };
+      } else if (shared.length > 0) {
+        if (!bestShared || shared.length > bestShared.sharedInterests.length) {
+          bestShared = { candidateId, sharedInterests: shared };
         }
+      } else {
+        general ??= candidateId;
       }
     }
 
-    // Prefer non-repeat topic match, then non-repeat general match.
-    // Only allow repeat match if nobody else is available (and there are > 2 total? Actually
-    // if only 2 users exist and both hit /next, we avoid immediately pairing them unless the
-    // caller explicitly wants that—keeping anti-repeat strict here prevents frustrating loops).
     if (bestShared) return bestShared;
-    if (bestGeneral) return bestGeneral;
-    // Allow fallback match even for repeat only if queue has >= 2 waiting (won't happen in
-    // practice since queue self-matches) — so return undefined to prevent instant re-pair.
-    void bestRepeatShared;
-    void bestRepeatGeneral;
-    return undefined;
+    if (general !== undefined) return { candidateId: general, sharedInterests: [] };
+    return repeat;
   }
 
   private getSharedInterests(

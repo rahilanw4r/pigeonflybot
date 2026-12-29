@@ -12,10 +12,16 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const { bot } = createBot(config);
+  const { bot, sweepQueue } = createBot(config);
+  const sweepTimer = setInterval(() => {
+    sweepQueue().catch((err) =>
+      console.error("Queue sweep failed:", err instanceof Error ? err.message : err),
+    );
+  }, 2_000);
 
   const shutdown = async (signal: string) => {
     console.log(`Received ${signal}, shutting down...`);
+    clearInterval(sweepTimer);
     await bot.stop();
     process.exit(0);
   };
