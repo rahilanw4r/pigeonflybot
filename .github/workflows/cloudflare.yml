@@ -20,6 +20,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,9 +30,28 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Deploy Worker
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
-        run: npx wrangler deploy
+      - name: Deploy and configure Telegram webhook
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.BOT_TOKEN != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          npx wrangler deploy
+          WEBHOOK_SECRET="$(openssl rand -hex 32)"
+          printf '%s' "$BOT_TOKEN" | npx wrangler secret put BOT_TOKEN
+          printf '%s' "$WEBHOOK_SECRET" | npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+          SUBDOMAIN="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | jq -er '.result.subdomain')"
+          WEBHOOK_URL="https://pigeon-fly-bot.$SUBDOMAIN.workers.dev/telegram/webhook"
+          curl --fail --silent --show-error -X POST \
+            "https://api.telegram.org/bot$BOT_TOKEN/setWebhook" \
+            --data-urlencode "url=$WEBHOOK_URL" \
+            --data-urlencode "secret_token=$WEBHOOK_SECRET" \
+            --data-urlencode 'allowed_updates=["message","edited_message","callback_query"]' \
+            | jq -e '.ok == true' >/dev/null
+          echo "Worker deployed and Telegram webhook configured: $WEBHOOK_URL"
       - name: Explain skipped deployment
-        if: ${{ env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '' }}
-        run: echo "Deployment skipped. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as GitHub Actions repository secrets to enable it."
+        if: ${{ env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '' || env.BOT_TOKEN == '' }}
+        run: echo "Deployment skipped. Add CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and BOT_TOKEN as GitHub Actions repository secrets."
