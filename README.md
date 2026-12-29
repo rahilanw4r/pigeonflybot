@@ -1,6 +1,6 @@
 # TwoGoatsOneChatBot 🐐🐐
 
-Two random goats, one private chat. A Gen-Z vibe, privacy-first **Omegle-style anonymous 1-on-1 chat bot** for Telegram built with TypeScript and [grammY](https://grammy.dev/).
+Two random goats, one private chat. A Gen-Z vibe, privacy-first **anonymous 1-on-1 chat bot** for Telegram built with TypeScript and [grammY](https://grammy.dev/).
 
 ## Features
 
