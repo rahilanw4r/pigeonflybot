@@ -1,0 +1,62 @@
+# TwoGoatsOneChatBot 🐐🐐
+
+Two random goats, one private chat. A Gen-Z vibe, privacy-first **Omegle-style anonymous 1-on-1 chat bot** for Telegram built with TypeScript and [grammY](https://grammy.dev/).
+
+## Features
+
+- **Random 1-on-1 Matching** — Enter a queue and get paired instantly with another stranger.
+- **Strong User-to-User Privacy** — Relays messages with `copyMessage` (no "Forwarded from" header, no username, name, phone number, or Telegram ID exposed) and `protect_content: true` (blocks forwarding and saving).
+- **Zero Message Storage** — Active room pairings live only in memory. Message contents are never logged or saved to disk.
+- **Auto-Delete on End** — When a chat ends (`/stop` or `/next`), the bot deletes relayed messages from both sides (configurable via `DELETE_ON_END`).
+- **Interest Tag Matching** — Optionally match by shared topics (`/interests music gaming`) with a 15-second fallback to any stranger.
+- **Anti-Repeat Matching** — Avoids immediately pairing the same two strangers back-to-back.
+- **Reply Threading & Typing Indicator** — Preserves replies across anonymous chats and shows typing status.
+- **Safety Controls** — Sliding-window rate limiting, report confirmation prompt, and temporary cooldown bans after unique reports reach the threshold.
+- **Text-Only Default** — Non-text media is blocked by default; set `ALLOW_MEDIA=true` to allow photos, stickers, voice notes, and more.
+
+## Commands
+
+| Command | Action |
+| --- | --- |
+| `/start` | Welcome screen & privacy summary |
+| `/search` | Find a random stranger |
+| `/next` | Skip to a new stranger |
+| `/stop` | Leave the chat or cancel search |
+| `/interests [tags\|clear]` | Match by shared topics |
+| `/report` | Report your current partner |
+| `/stats` | Show live queue & active chat counts |
+| `/help` | Show command list |
+
+## Quick Start
+
+1. **Create a bot** via [@BotFather](https://t.me/BotFather) on Telegram and copy your bot token.
+2. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+3. **Configure environment:**
+   ```bash
+   cp .env.example .env
+   # Edit .env and set BOT_TOKEN=...
+   ```
+4. **Run in development:**
+   ```bash
+   npm run dev
+   ```
+5. **Or build and run for production:**
+   ```bash
+   npm run build
+   npm start
+   ```
+
+## Scripts
+
+- `npm run dev` — Run with live reload (`tsx watch`)
+- `npm run build` — Compile TypeScript to `dist/`
+- `npm run typecheck` — Type-check without emitting files
+- `npm test` — Run unit tests (`node:test`)
+- `npm start` — Run compiled bot from `dist/index.js`
+
+## Privacy Note
+
+Inside a standard Telegram bot chat, Telegram's Bot API delivers messages in plaintext to your bot server over HTTPS so it can relay them. This bot **never stores or logs message content** and hides each user's identity from the other, though true end-to-end encryption (E2EE) would require a separate Telegram Mini App using client-side encryption.
