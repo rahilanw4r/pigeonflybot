@@ -49,7 +49,7 @@ The workflow runs type-checks and tests before deploying. Configure the Worker s
 
 - The initial coordinator is intentionally a single Durable Object. This is simple and consistent, but it is a throughput ceiling; shard by user/room only after load testing and a redesign of matching coordination.
 - Durable Object Alarms replace the Node.js `setInterval`. They run while a queue or chat is active and stop when the service is idle.
-- Telegram webhook retries can happen. grammY update handling is serialized per coordinator. If retry-safe deduplication is required for high-availability operation, add durable update-ID tracking before scaling.
+- Telegram webhook updates are serialized per coordinator. The last 512 processed Telegram update IDs are retained to suppress ordinary webhook retries. This is bounded deduplication, not a transactional guarantee around external Telegram API side effects.
 - Telegram Bot API still receives message content to relay it. This bot does not write message content to Durable Object storage.
 - Auto-delete is best-effort and remains subject to Telegram's deletion limits.
 - Do not enable global media unless the moderation/privacy implications are understood.
