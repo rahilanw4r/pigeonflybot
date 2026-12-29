@@ -319,13 +319,13 @@ export function createBot(config: BotConfig): CreatedBot {
       : "Text-only vibes — forwarding stays locked.";
 
     await ctx.reply(
-      "Yo, welcome to TwoGoatsOneChatBot 🐐🐐\n" +
-        "Two random goats. One private chat. Zero identity leak.\n\n" +
+      "Welcome to PigeonFly 🕊\n" +
+        "Two strangers. One private chat. Zero identity leak.\n\n" +
         "• No username, name, phone, or profile ever shared.\n" +
         "• Messages live in memory only — nothing saved or logged.\n" +
         `• ${mediaNote}\n` +
         `• ${config.deleteOnEnd ? "Messages auto-wipe on both sides when the chat ends." : "Use Telegram's clear chat anytime."}\n\n` +
-        "Tap Find Stranger and meet a fellow goat!",
+        "Tap Find Stranger and send a note!",
       { reply_markup: keyboardFor(ctx.from?.id) },
     );
   });
@@ -357,7 +357,7 @@ export function createBot(config: BotConfig): CreatedBot {
     const stats = matchmaker.getStats();
     const bans = matchmaker.getActiveBans();
     await ctx.reply(
-      "Admin Panel — TwoGoatsOneChatBot\n\n" +
+      "Admin Panel — PigeonFly\n\n" +
         `• Waiting in queue: ${stats.searching}\n` +
         `• Active rooms: ${stats.activeRooms}\n` +
         `• Active bans: ${bans.length}\n` +
