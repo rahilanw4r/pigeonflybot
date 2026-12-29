@@ -335,6 +335,44 @@
         border-radius: 999px;
       }
 
+      /* Support & social buttons */
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-top: 22px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 999px;
+        font-size: 0.9rem;
+        font-weight: 600;
+        text-decoration: none;
+        line-height: 1.2;
+        transition: opacity 0.15s ease, transform 0.15s ease;
+      }
+
+      .btn:hover {
+        opacity: 0.9;
+        transform: translateY(-1px);
+      }
+
+      .btn-coffee {
+        background: #ffdd00;
+        color: #1c1917;
+      }
+
+      .btn-ghost {
+        background: var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--rule);
+      }
+
       /* Footer */
       footer {
         margin-top: 40px;
@@ -617,17 +655,61 @@
       <section>
         <div class="section-head">
           <span class="num">06</span>
-          <h2>Open source &amp; contact</h2>
+          <h2>Open source, support &amp; feedback</h2>
         </div>
         <p>
-          You don't have to take our word for any of this — the entire codebase is public
-          and easy to read at
-          <a href="https://github.com/rahilanw4r/pigeonflybot">github.com/rahilanw4r/pigeonflybot</a>.
+          You don't have to take our word for any of this — the entire codebase is open
+          source. If you find PigeonFly useful, consider giving the repo a star on GitHub.
         </p>
-        <p>
-          Questions, privacy concerns, or security reports? Please
-          <a href="https://github.com/rahilanw4r/pigeonflybot/issues">open an issue on GitHub</a>.
-        </p>
+
+        <div class="actions">
+          <a
+            class="btn btn-coffee"
+            href="https://buymeacoffee.com/rahilanwar"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span aria-hidden="true">☕</span>
+            <span>Buy Me a Coffee</span>
+          </a>
+          <a
+            class="btn btn-ghost"
+            href="https://github.com/rahilanw4r/pigeonflybot"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span aria-hidden="true">★</span>
+            <span>Star on GitHub</span>
+          </a>
+        </div>
+
+        <ul class="rows" style="margin-top: 28px;">
+          <li>
+            <span class="row-label">Bug reports &amp; code</span>
+            <span class="row-desc">
+              <a href="https://github.com/rahilanw4r/pigeonflybot">github.com/rahilanw4r/pigeonflybot</a>
+              — star the repo or <a href="https://github.com/rahilanw4r/pigeonflybot/issues">open an issue</a> for bugs and privacy questions.
+            </span>
+          </li>
+          <li>
+            <span class="row-label">Telegram</span>
+            <span class="row-desc">
+              <a href="https://t.me/RahilAnw4r">@RahilAnw4r</a> — direct help, support, and quick feedback.
+            </span>
+          </li>
+          <li>
+            <span class="row-label">X (Twitter)</span>
+            <span class="row-desc">
+              <a href="https://x.com/RahilAnw4r">@RahilAnw4r</a> — updates and conversations.
+            </span>
+          </li>
+          <li>
+            <span class="row-label">LinkedIn</span>
+            <span class="row-desc">
+              <a href="https://www.linkedin.com/in/rahilanw4r">linkedin.com/in/rahilanw4r</a> — connect with the creator.
+            </span>
+          </li>
+        </ul>
       </section>
 
       <footer>

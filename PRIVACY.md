@@ -107,7 +107,12 @@ If the bot's behavior or data handling ever changes, we will update this documen
 
 ---
 
-## 11. Contact
+## 11. Help, Support, Feedback & Contact
 
-For privacy questions, security disclosures, or bug reports, please open an issue on GitHub:  
-[https://github.com/rahilanw4r/pigeonflybot/issues](https://github.com/rahilanw4r/pigeonflybot/issues)
+If you enjoy PigeonFly, please consider giving the repository a **★ star on GitHub**! For help, feedback, privacy questions, or security reports:
+
+- **GitHub:** [github.com/rahilanw4r/pigeonflybot](https://github.com/rahilanw4r/pigeonflybot) (open an issue for bugs or privacy disclosures)
+- **Telegram:** [@RahilAnw4r](https://t.me/RahilAnw4r)
+- **X (Twitter):** [@RahilAnw4r](https://x.com/RahilAnw4r)
+- **LinkedIn:** [linkedin.com/in/rahilanw4r](https://www.linkedin.com/in/rahilanw4r)
+- **Support the project:** [Buy Me a Coffee](https://buymeacoffee.com/rahilanwar)
