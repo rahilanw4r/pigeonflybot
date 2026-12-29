@@ -83,3 +83,8 @@ Connect this GitHub repo to [Railway](https://railway.app/) — it automatically
 ## Privacy Note
 
 Inside a standard Telegram bot chat, Telegram's Bot API delivers messages in plaintext to your bot server over HTTPS so it can relay them. This bot **never stores or logs message content** and hides each user's identity from the other, though true end-to-end encryption (E2EE) would require a separate Telegram Mini App using client-side encryption.
+
+## Contributors
+
+- [Rahil Anwar](https://github.com/rahilanw4r) (creator)
+- [Claude](https://claude.com/claude-code), Anthropic's AI (bug fixes, privacy improvements, tests and CI)
