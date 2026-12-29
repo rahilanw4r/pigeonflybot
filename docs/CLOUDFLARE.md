@@ -47,6 +47,8 @@ The workflow runs type-checks and tests before deploying. Configure the Worker s
 
 ## Operational notes
 
+The first release uses a single coordinator to prioritize correctness over horizontal throughput.
+
 - The initial coordinator is intentionally a single Durable Object. This is simple and consistent, but it is a throughput ceiling; shard by user/room only after load testing and a redesign of matching coordination.
 - Durable Object Alarms replace the Node.js `setInterval`. They run while a queue or chat is active and stop when the service is idle.
 - Telegram webhook updates are serialized per coordinator. The last 512 processed Telegram update IDs are retained to suppress ordinary webhook retries. This is bounded deduplication, not a transactional guarantee around external Telegram API side effects.
