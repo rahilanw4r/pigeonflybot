@@ -1,7 +1,22 @@
 import { createBot } from "./bot.js";
 import type { BotConfig } from "./config.js";
 
-interface DurableStorage {\n  get<T>(key: string): Promise<T | undefined>;\n  put<T>(key: string, value: T): Promise<void>;\n  setAlarm(time: number | Date): Promise<void>;\n  deleteAlarm(): Promise<void>;\n}\n\ninterface DurableState {\n  storage: DurableStorage;\n  blockConcurrencyWhile<T>(callback: () => Promise<T>): Promise<T>;\n}\n\ninterface DurableStub { fetch(request: Request): Promise<Response>; }\ninterface DurableNamespace<T> { idFromName(name: string): unknown; get(id: unknown): DurableStub; }\n\ninterface Env {
+interface DurableStorage {
+  get<T>(key: string): Promise<T | undefined>;
+  put<T>(key: string, value: T): Promise<void>;
+  setAlarm(time: number | Date): Promise<void>;
+  deleteAlarm(): Promise<void>;
+}
+
+interface DurableState {
+  storage: DurableStorage;
+  blockConcurrencyWhile<T>(callback: () => Promise<T>): Promise<T>;
+}
+
+interface DurableStub { fetch(request: Request): Promise<Response>; }
+interface DurableNamespace<T> { idFromName(name: string): unknown; get(id: unknown): DurableStub; }
+
+interface Env {
   BOT_TOKEN: string;
   TELEGRAM_WEBHOOK_SECRET: string;
   ADMIN_IDS?: string;
