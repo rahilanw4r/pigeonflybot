@@ -38,12 +38,15 @@ Optional Worker variables: `ADMIN_IDS`, `SHOW_ADMIN_BADGE`, `ALLOW_MEDIA`, `DELE
 
 ## GitHub Actions deployment
 
-To enable automatic deployments after merging to `main`, add these GitHub Actions repository secrets:
+The repository workflow can deploy the Worker, upload its secrets and register the Telegram webhook automatically. Add these three **GitHub Actions repository secrets**:
 
-- `CLOUDFLARE_API_TOKEN`: scoped to the account with Workers Scripts: Edit and required Durable Objects permissions.
+- `CLOUDFLARE_API_TOKEN`: scoped to the account with Workers Scripts: Edit and Workers Scripts: Read permissions.
 - `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare account ID.
+- `BOT_TOKEN`: the token from @BotFather.
 
-The workflow runs type-checks and tests before deploying. Configure the Worker secrets separately in Cloudflare; GitHub Actions does not copy Telegram credentials into the Worker.
+Do not put these values in repository files or ordinary workflow variables. The workflow generates a fresh webhook secret, stores it as a Cloudflare Worker secret, and registers the matching Telegram webhook. It does not print either secret.
+
+After adding the secrets, trigger the workflow from the Actions tab (Deploy Pigeon Fly Bot to Cloudflare → Run workflow), or push a change to one of the deployment paths on `main`. The workflow runs type-checks and tests before deploying.
 
 ## Operational notes
 
