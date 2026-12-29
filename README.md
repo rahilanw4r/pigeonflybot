@@ -7,10 +7,11 @@ Two random goats, one private chat. A Gen-Z vibe, privacy-first **Omegle-style a
 - **Random 1-on-1 Matching** — Enter a queue and get paired instantly with another stranger.
 - **Strong User-to-User Privacy** — Relays messages with `copyMessage` (no "Forwarded from" header, no username, name, phone number, or Telegram ID exposed) and `protect_content: true` (blocks forwarding and saving).
 - **Zero Message Storage** — Active room pairings live only in memory. Message contents are never logged or saved to disk.
-- **Auto-Delete on End** — When a chat ends (`/stop` or `/next`), the bot deletes relayed messages from both sides (configurable via `DELETE_ON_END`).
-- **Interest Tag Matching** — Optionally match by shared topics (`/interests music gaming`) with a 15-second fallback to any stranger.
-- **Anti-Repeat Matching** — Avoids immediately pairing the same two strangers back-to-back.
-- **Reply Threading & Typing Indicator** — Preserves replies across anonymous chats and shows typing status.
+- **Auto-Delete on End** — When a chat ends (`/stop` or `/next`), the bot tries to delete the messages on both sides, including your own originals (configurable via `DELETE_ON_END`). Telegram only allows this for messages under 48 hours old.
+- **Interest Tag Matching** — Optionally match by shared topics (`/interests music gaming`) with a fallback to any stranger after about 15 seconds.
+- **Anti-Repeat Matching** — Avoids pairing the same two strangers back-to-back (allowed again after 30 seconds if nobody else is waiting).
+- **Replies, Edits & Typing Indicator** — Preserves replies and text edits across anonymous chats.
+- **Identity Leak Guard** — Contacts, locations, venues and polls are never relayed.
 - **Safety Controls** — Sliding-window rate limiting, report confirmation prompt, and temporary cooldown bans after unique reports reach the threshold.
 - **Text-Only Default** — Non-text media is blocked by default; set `ALLOW_MEDIA=true` to allow photos, stickers, voice notes, and more.
 

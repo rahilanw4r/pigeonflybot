@@ -32,9 +32,10 @@ function chattingKeyboard(): Keyboard {
     .resized();
 }
 
-function reportConfirmKeyboard(): InlineKeyboard {
+function reportConfirmKeyboard(sessionId: string): InlineKeyboard {
   return new InlineKeyboard()
-    .text("Confirm Report & Leave", "report:confirm")
+    // Bound to one chat, so an old button cannot report a later partner.
+    .text("Confirm Report & Leave", `report:confirm:${sessionId}`)
     .text("Cancel", "report:cancel");
 }
 
@@ -59,6 +60,8 @@ function isBlockedByUserError(err: unknown): boolean {
 export interface CreatedBot {
   bot: Bot;
   matchmaker: Matchmaker;
+  /** Matches queued users who became eligible while waiting. */
+  sweepQueue: () => Promise<void>;
 }
 
 export function createBot(config: BotConfig): CreatedBot {
@@ -103,15 +106,21 @@ export function createBot(config: BotConfig): CreatedBot {
     messages: Array<{ chatId: number; messageId: number }>,
   ): Promise<void> {
     if (!config.deleteOnEnd || messages.length === 0) return;
-    // Delete concurrently in small batches to respect Telegram rate limits.
-    const batchSize = 15;
-    for (let i = 0; i < messages.length; i += batchSize) {
-      const batch = messages.slice(i, i + batchSize);
-      await Promise.allSettled(
-        batch.map(({ chatId, messageId }) =>
-          bot.api.deleteMessage(chatId, messageId).catch(() => undefined),
-        ),
-      );
+    const byChat = new Map<number, number[]>();
+    for (const { chatId, messageId } of messages) {
+      const ids = byChat.get(chatId) ?? [];
+      ids.push(messageId);
+      byChat.set(chatId, ids);
+    }
+    // Telegram accepts up to 100 message IDs per deleteMessages call.
+    for (const [chatId, ids] of byChat) {
+      for (let i = 0; i < ids.length; i += 100) {
+        await bot.api
+          .deleteMessages(chatId, ids.slice(i, i + 100))
+          .catch((err) =>
+            console.error("Failed to delete messages:", err instanceof Error ? err.message : err),
+          );
+      }
     }
   }
 
@@ -181,7 +190,7 @@ export function createBot(config: BotConfig): CreatedBot {
     const userInterests = matchmaker.getInterests(userId);
     const interestLine =
       userInterests.length > 0
-        ? `\nLooking for: ${userInterests.map((t) => `#${t}`).join(" ")} (will fall back to any stranger after 15s)`
+        ? `\nLooking for: ${userInterests.map((t) => `#${t}`).join(" ")} (will fall back to any stranger after about 15s)`
         : "";
     await ctx.reply(
       `Searching for a stranger...${interestLine}`,
@@ -286,17 +295,22 @@ export function createBot(config: BotConfig): CreatedBot {
     const userId = ctx.from?.id;
     if (!userId) return;
 
-    if (matchmaker.getUserState(userId) !== "chatting") {
-      await ctx.reply("You can only report someone while in an active chat.", {
-        reply_markup: idleKeyboard(),
-      });
+    const sessionId = matchmaker.getSessionId(userId);
+    if (!sessionId) {
+      await ctx.reply("You can only report someone while in an active chat.");
       return;
     }
 
     await ctx.reply(
       "Report this stranger for spam or abuse and leave the chat?",
-      { reply_markup: reportConfirmKeyboard() },
+      { reply_markup: reportConfirmKeyboard(sessionId) },
     );
+  }
+
+  function keyboardFor(userId: number | undefined): Keyboard {
+    const state = userId === undefined ? "idle" : matchmaker.getUserState(userId);
+    if (state === "chatting") return chattingKeyboard();
+    return state === "searching" ? searchingKeyboard() : idleKeyboard();
   }
 
   bot.command("start", async (ctx) => {
@@ -312,7 +326,7 @@ export function createBot(config: BotConfig): CreatedBot {
         `• ${mediaNote}\n` +
         `• ${config.deleteOnEnd ? "Messages auto-wipe on both sides when the chat ends." : "Use Telegram's clear chat anytime."}\n\n` +
         "Tap Find Stranger and meet a fellow goat!",
-      { reply_markup: idleKeyboard() },
+      { reply_markup: keyboardFor(ctx.from?.id) },
     );
   });
 
@@ -418,8 +432,14 @@ export function createBot(config: BotConfig): CreatedBot {
     await ctx.editMessageText("Report canceled.").catch(() => undefined);
   });
 
-  bot.callbackQuery("report:confirm", async (ctx) => {
+  bot.callbackQuery(/^report:confirm(?::(.+))?$/, async (ctx) => {
     const userId = ctx.from.id;
+    const sessionId = matchmaker.getSessionId(userId);
+    if (sessionId && ctx.match?.[1] !== sessionId) {
+      await ctx.answerCallbackQuery({ text: "That report button is from an earlier chat." });
+      await ctx.editMessageText("This report has expired.").catch(() => undefined);
+      return;
+    }
     const report = matchmaker.reportPartner(userId);
     await ctx.answerCallbackQuery();
 
@@ -501,6 +521,12 @@ export function createBot(config: BotConfig): CreatedBot {
       return;
     }
 
+    // These can reveal who or where the sender is, even with media enabled.
+    if (message.contact || message.location || message.venue || message.poll) {
+      await ctx.reply("Contacts, locations and polls aren't sent, to keep you anonymous.");
+      return;
+    }
+
     // Sliding-window anti-spam check.
     if (!matchmaker.checkRateLimit(userId)) {
       await ctx.reply("Slow down a bit — you're sending messages too fast.");
@@ -547,9 +573,40 @@ export function createBot(config: BotConfig): CreatedBot {
     }
   });
 
+  // Mirror edits to the partner's copy.
+  bot.on("edited_message", async (ctx) => {
+    const userId = ctx.from.id;
+    const edited = ctx.editedMessage;
+    const partnerId = matchmaker.getPartner(userId);
+    if (partnerId === undefined) return;
+    const copyId = matchmaker.resolveReplyMessageId(userId, edited.message_id);
+    if (copyId === undefined || !matchmaker.checkRateLimit(userId)) return;
+
+    try {
+      if (edited.text !== undefined) {
+        await bot.api.editMessageText(partnerId, copyId, edited.text, {
+          entities: edited.entities,
+        });
+      } else if (config.allowMedia && edited.caption !== undefined) {
+        await bot.api.editMessageCaption(partnerId, copyId, {
+          caption: edited.caption,
+          caption_entities: edited.caption_entities,
+        });
+      }
+    } catch (err) {
+      console.error("Failed to relay edit:", err instanceof Error ? err.message : err);
+    }
+  });
+
+  async function sweepQueue(): Promise<void> {
+    for (const { userA, userB, sharedInterests } of matchmaker.sweep()) {
+      await notifyMatched(userA, userB, sharedInterests);
+    }
+  }
+
   bot.catch((err) => {
     console.error("Bot error:", err.error instanceof Error ? err.error.message : err.error);
   });
 
-  return { bot, matchmaker };
+  return { bot, matchmaker, sweepQueue };
 }
