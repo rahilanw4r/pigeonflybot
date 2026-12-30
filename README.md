@@ -5,9 +5,7 @@
 
 <div align="center">
 
-  <img src="https://raw.githubusercontent.com/rahilanw4r/pigeonflybot/main/assets/pigeonfly-logo.png" alt="PigeonFly" width="112" />
-
-  # PigeonFly Bot
+  # 🕊 PigeonFly Bot
 
   ### A stranger is just a conversation you haven't had yet.
 
@@ -184,8 +182,8 @@ Set `ADMIN_IDS` in your environment to a comma-separated list of Telegram user I
 | `/adminbadge [on\|off]` | Toggle the admin badge shown to chat partners. |
 | `/rooms` | Inspect active anonymous rooms. |
 | `/metrics` | View anonymous operational counters. |
-| `/bans` | List active temporary bans. |
-| `/ban <userId> [minutes]` | Temporarily ban a user and end their active chat. |
+| `/bans` | List active temporary and permanent bans. |
+| `/ban <userId> [minutes\|perm]` | Temporarily or permanently ban a user and end their active chat. |
 | `/unban <userId>` | Remove a ban and clear the user's report counter. |
 
 ## 🔐 Privacy
