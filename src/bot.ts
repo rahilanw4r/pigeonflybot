@@ -261,7 +261,11 @@ export function createBot(config: BotConfig): CreatedBot {
     }
     return (
       `Connected to a stranger! Say hi.${sharedText}${badgeText}\n\n` +
-      `Your identity is hidden. Use /icebreaker for a prompt, /media to unlock media together, /next to skip, or /stop to leave.`
+      `Your identity is hidden.\n` +
+      `• /icebreaker — Send a conversation starter\n` +
+      `• /media — Request mutual media unlock\n` +
+      `• /next — Skip to a new stranger\n` +
+      `• /stop — Leave the chat`
     );
   }
 
