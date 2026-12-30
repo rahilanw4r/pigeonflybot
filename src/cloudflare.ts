@@ -42,6 +42,7 @@ interface StoredMatchmakerState {
   rateBuckets: unknown;
   reportersByTarget: unknown;
   bannedUntil: unknown;
+  knownUsers?: unknown;
   metrics: unknown;
 }
 
@@ -106,10 +107,18 @@ export class PigeonFlyCoordinator {
       await this.created.bot.init();
       const saved = await ctx.storage.get<StoredCoordinatorState>("coordinator-state");
       if (saved) {
-        Object.assign(this.created.matchmaker, saved.matchmaker);
+        // Restore only defined keys so older production snapshots missing newer
+        // fields (e.g. knownUsers) migrate cleanly without overwriting defaults.
+        const matchmakerState = this.created.matchmaker as unknown as Record<string, unknown>;
+        for (const [key, value] of Object.entries(saved.matchmaker)) {
+          if (value !== undefined) {
+            matchmakerState[key] = value;
+          }
+        }
         for (const updateId of saved.processedUpdateIds) this.processedUpdateIds.add(updateId);
       } else {
         await this.created.bot.api.setMyCommands([
+          { command: "start", description: "Welcome & privacy info" },
           { command: "search", description: "Find a random stranger" },
           { command: "next", description: "Skip to a new stranger" },
           { command: "stop", description: "Leave the chat or cancel search" },
@@ -143,6 +152,7 @@ export class PigeonFlyCoordinator {
       rateBuckets: state.rateBuckets,
       reportersByTarget: state.reportersByTarget,
       bannedUntil: state.bannedUntil,
+      knownUsers: state.knownUsers,
       metrics: state.metrics,
     };
   }

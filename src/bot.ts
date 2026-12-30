@@ -119,6 +119,9 @@ export function createBot(config: BotConfig): CreatedBot {
     if (ctx.chat && ctx.chat.type !== "private") {
       return;
     }
+    if (ctx.from?.id) {
+      matchmaker.registerUser(ctx.from.id);
+    }
     await next();
   });
 
@@ -500,6 +503,8 @@ export function createBot(config: BotConfig): CreatedBot {
         `• Idle timeout: ${config.idleTimeoutMs > 0 ? formatDuration(config.idleTimeoutMs) : "off"}\n\n` +
         "Admin Commands:\n" +
         "/admincheck — Verify admin access\n" +
+        "/adminstats — Full admin statistics\n" +
+        "/broadcast <message> — Send announcement to all users\n" +
         "/adminbadge [on|off] — Toggle badge shown to strangers\n" +
         "/rooms — Anonymous active room summary\n" +
         "/metrics — Anonymous session counters\n" +
@@ -509,11 +514,85 @@ export function createBot(config: BotConfig): CreatedBot {
     );
   });
 
+  async function handleAdminStats(ctx: Context): Promise<void> {
+    if (!isAdmin(ctx.from?.id)) return;
+    const stats = matchmaker.getStats();
+    const m = matchmaker.getMetrics();
+    const bans = matchmaker.getActiveBans();
+    const knownCount = matchmaker.getKnownUserCount();
+    await ctx.reply(
+      "📊 Admin Statistics — PigeonFly\n\n" +
+        `• Known users: ${knownCount}\n` +
+        `• Waiting in queue: ${stats.searching}\n` +
+        `• Active rooms: ${stats.activeRooms} (${stats.chatting} chatting)\n` +
+        `• Active bans: ${bans.length}\n\n` +
+        "Lifetime Counters (since tracking started):\n" +
+        `• Matches made: ${m.totalMatches}\n` +
+        `• Chats ended: ${m.totalEnded}\n` +
+        `• Idle timeouts: ${m.totalIdleTimeouts}\n` +
+        `• Spam shield blocks: ${m.totalSpamBlocked}\n` +
+        `• Icebreakers sent: ${m.totalIcebreakers}\n` +
+        `• Mutual media unlocks: ${m.totalMediaUnlocks}\n\n` +
+        "Config:\n" +
+        `• Admin badge: ${showAdminBadge ? "on" : "off"}\n` +
+        `• Media: ${config.allowMedia ? "global on" : "mutual unlock"}\n` +
+        `• Auto-delete on end: ${config.deleteOnEnd ? "on" : "off"}\n` +
+        `• Spam shield: first ${config.spamShieldMessages} msgs\n` +
+        `• Idle timeout: ${config.idleTimeoutMs > 0 ? formatDuration(config.idleTimeoutMs) : "off"}`,
+    );
+  }
+
+  bot.command("adminstats", handleAdminStats);
+  bot.command("astats", handleAdminStats);
+
+  bot.command("broadcast", async (ctx) => {
+    const senderId = ctx.from?.id;
+    if (!isAdmin(senderId)) return;
+
+    const text = (ctx.match ?? "").trim();
+    if (!text) {
+      await ctx.reply(
+        `Usage: /broadcast <message>\n\n` +
+          `Sends an announcement to all known users (${matchmaker.getKnownUserCount()} currently tracked).`,
+      );
+      return;
+    }
+
+    const targets = matchmaker.getKnownUsers().filter((id) => id !== senderId);
+    const payload = `📢 Announcement from PigeonFly:\n\n${text}`;
+    let sent = 0;
+    let blocked = 0;
+    let failed = 0;
+
+    for (const userId of targets) {
+      try {
+        await bot.api.sendMessage(userId, payload);
+        sent += 1;
+      } catch (err) {
+        if (isBlockedByUserError(err)) {
+          blocked += 1;
+          matchmaker.removeKnownUser(userId);
+        } else {
+          failed += 1;
+          console.error("Broadcast send failed:", err instanceof Error ? err.message : err);
+        }
+      }
+    }
+
+    await ctx.reply(
+      `📢 Broadcast complete.\n` +
+        `• Delivered: ${sent}\n` +
+        `• Blocked (removed): ${blocked}\n` +
+        `• Failed: ${failed}`,
+    );
+  });
+
   bot.command("admincheck", async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return;
     await ctx.reply(
       `✅ Admin access verified.\n` +
         `• Configured admins: ${adminSet.size}\n` +
+        `• Known users: ${matchmaker.getKnownUserCount()}\n` +
         `• Admin badge on match: ${showAdminBadge ? "enabled" : "disabled"}\n` +
         `• Bot privacy mode: zero message logging`,
     );
@@ -556,6 +635,7 @@ export function createBot(config: BotConfig): CreatedBot {
     const m = matchmaker.getMetrics();
     await ctx.reply(
       "📈 Anonymous Metrics (since restart):\n" +
+        `• Known users: ${matchmaker.getKnownUserCount()}\n` +
         `• Matches made: ${m.totalMatches}\n` +
         `• Chats ended: ${m.totalEnded}\n` +
         `• Idle timeouts: ${m.totalIdleTimeouts}\n` +

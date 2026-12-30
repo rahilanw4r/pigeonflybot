@@ -58,11 +58,17 @@
 
 ## Admin Commands
 
-Set `ADMIN_IDS` in your environment (comma-separated Telegram user IDs) to enable moderation commands:
+Set `ADMIN_IDS` in your environment (comma-separated Telegram user IDs) to enable moderation & diagnostic commands (hidden and ignored for non-admins):
 
 | Command | Action |
 | --- | --- |
-| `/admin` | Show live room/queue/ban counts and active settings |
+| `/admin` | Show live room/queue/ban counts, feature flags, and command list |
+| `/admincheck` | Verify your admin access and badge status |
+| `/adminstats` (`/astats`) | Full admin statistics (known users, queue, rooms, bans, lifetime counters, config) |
+| `/broadcast <message>` | Send an announcement to all known users (auto-prunes blocked users) |
+| `/adminbadge [on\|off]` | Toggle whether strangers see the Admin badge on match |
+| `/rooms` | List anonymous active rooms (age, idle time, message count, media state) |
+| `/metrics` | Show anonymous counters (matches, spam blocks, icebreakers, etc.) |
 | `/bans` | List currently banned users and remaining time |
 | `/ban <userId> [minutes]` | Temporarily ban a user (and end their active chat) |
 | `/unban <userId>` | Remove a ban and clear their report counter |

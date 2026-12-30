@@ -172,4 +172,47 @@ describe("bot", () => {
     assert.ok(strangerMsg && String(strangerMsg.payload.text).includes("PigeonFly Admin"));
     assert.ok(adminMsg && String(adminMsg.payload.text).includes("Admin badge is visible"));
   });
+
+  it("serves /adminstats and /broadcast only to admins and prunes blocked users", async () => {
+    const t = setup({ ADMIN_IDS: "999" });
+
+    // Track users 10, 20, and 30 via /start.
+    await t.message(10, 1, { text: "/start", entities: [{ type: "bot_command", offset: 0, length: 6 }] });
+    await t.message(20, 1, { text: "/start", entities: [{ type: "bot_command", offset: 0, length: 6 }] });
+    await t.message(30, 1, { text: "/start", entities: [{ type: "bot_command", offset: 0, length: 6 }] });
+    t.calls.length = 0;
+
+    // Non-admins are ignored for /adminstats and /broadcast.
+    await t.message(10, 2, { text: "/adminstats", entities: [{ type: "bot_command", offset: 0, length: 11 }] });
+    await t.message(10, 3, { text: "/broadcast hi", entities: [{ type: "bot_command", offset: 0, length: 10 }] });
+    assert.equal(t.calls.length, 0);
+
+    // Admin sees full stats including known user count (10, 20, 30).
+    await t.message(999, 1, { text: "/adminstats", entities: [{ type: "bot_command", offset: 0, length: 11 }] });
+    const statsMsg = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 999);
+    assert.ok(statsMsg && String(statsMsg.payload.text).includes("Known users: 4"));
+
+    // Simulate user 20 having blocked the bot (403 Forbidden).
+    const { GrammyError } = await import("grammy");
+    t.bot.api.config.use(async (prev, method, payload) => {
+      if (method === "sendMessage" && (payload as any).chat_id === 20) {
+        throw new GrammyError("Forbidden", { ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }, method, payload);
+      }
+      return prev(method, payload);
+    });
+
+    t.calls.length = 0;
+    await t.message(999, 2, { text: "/broadcast Maintenance soon", entities: [{ type: "bot_command", offset: 0, length: 10 }] });
+
+    const deliveredTo = t.calls
+      .filter((c) => c.method === "sendMessage" && String(c.payload.text).includes("Maintenance soon"))
+      .map((c) => c.payload.chat_id)
+      .sort();
+    assert.deepEqual(deliveredTo, [10, 30]);
+
+    const summary = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 999);
+    assert.ok(summary && String(summary.payload.text).includes("Delivered: 2"));
+    assert.ok(summary && String(summary.payload.text).includes("Blocked (removed): 1"));
+    assert.equal(t.matchmaker.getKnownUsers().includes(20), false);
+  });
 });

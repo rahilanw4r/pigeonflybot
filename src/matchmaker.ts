@@ -116,6 +116,8 @@ export class Matchmaker {
   private readonly rateBuckets = new Map<number, number[]>();
   private readonly reportersByTarget = new Map<number, Set<number>>();
   private readonly bannedUntil = new Map<number, number>();
+  /** Numeric Telegram user IDs seen in private chats (no names, usernames, or message content). */
+  private readonly knownUsers = new Set<number>();
 
   private readonly metrics: BotMetrics = {
     totalMatches: 0,
@@ -201,7 +203,26 @@ export class Matchmaker {
     return remaining;
   }
 
+  registerUser(userId: number): void {
+    if (Number.isSafeInteger(userId) && userId > 0) {
+      this.knownUsers.add(userId);
+    }
+  }
+
+  removeKnownUser(userId: number): boolean {
+    return this.knownUsers.delete(userId);
+  }
+
+  getKnownUsers(): number[] {
+    return Array.from(this.knownUsers);
+  }
+
+  getKnownUserCount(): number {
+    return this.knownUsers.size;
+  }
+
   enqueue(userId: number): MatchResult {
+    this.registerUser(userId);
     const banRemainingMs = this.getBanRemainingMs(userId);
     if (banRemainingMs > 0) {
       return { status: "banned", banRemainingMs };

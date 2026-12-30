@@ -30,6 +30,7 @@ async function main(): Promise<void> {
   process.once("SIGTERM", () => void shutdown("SIGTERM"));
 
   await bot.api.setMyCommands([
+    { command: "start", description: "Welcome & privacy info" },
     { command: "search", description: "Find a random stranger" },
     { command: "next", description: "Skip to a new stranger" },
     { command: "stop", description: "Leave the chat or cancel search" },
