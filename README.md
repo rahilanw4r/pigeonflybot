@@ -1,5 +1,5 @@
 <!--
-  PigeonFly Bot — project README
+  PigeonFly Bot - project README
   Keep setup commands and configuration details in sync with the repository.
 -->
 
@@ -38,7 +38,7 @@
 
 ## What is PigeonFly?
 
-PigeonFly connects you with a random person on Telegram for a private, one-to-one conversation. No profiles to browse and no phone numbers to exchange — just join the queue and start talking.
+PigeonFly connects you with a random person on Telegram for a private, one-to-one conversation. No profiles to browse and no phone numbers to exchange - just join the queue and start talking.
 
 Privacy is a core design goal: the bot relays messages without exposing the other person's Telegram identity, and conversation messages are not stored or logged by the application.
 
@@ -113,7 +113,7 @@ npm run build
 npm start
 ```
 
-That's it — your bot should now be running.
+That's it - your bot should now be running.
 
 ## 💬 Bot commands
 
