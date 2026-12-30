@@ -116,6 +116,13 @@ function formatDuration(ms: number): string {
   return `${seconds} second${seconds === 1 ? "" : "s"}`;
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function isBlockedByUserError(err: unknown): boolean {
   return err instanceof GrammyError && err.error_code === 403;
 }
@@ -552,13 +559,13 @@ export function createBot(config: BotConfig): CreatedBot {
 
     const forwardText =
       `📨 Message via /contact\n` +
-      `From user ID: ${userId}\n\n` +
-      `${text}\n\n` +
-      `Reply with: /reply ${userId} <your reply>`;
+      `From user ID: <code>${userId}</code>\n\n` +
+      `${escapeHtml(text)}\n\n` +
+      `Reply with:\n<code>/reply ${userId} </code>`;
 
     let delivered = 0;
     for (const adminId of adminSet) {
-      const ok = await safeSend(adminId, forwardText);
+      const ok = await safeSend(adminId, forwardText, { parse_mode: "HTML" });
       if (ok) delivered += 1;
     }
 
@@ -773,9 +780,11 @@ export function createBot(config: BotConfig): CreatedBot {
       return;
     }
     const lines = bans.map(
-      (b) => `• ${b.userId} — ${formatDuration(b.remainingMs)} remaining`,
+      (b) => `• <code>${b.userId}</code> — ${formatDuration(b.remainingMs)} remaining`,
     );
-    await ctx.reply(`Active bans (${bans.length}):\n${lines.join("\n")}`);
+    await ctx.reply(`Active bans (${bans.length}):\n${lines.join("\n")}`, {
+      parse_mode: "HTML",
+    });
   });
 
   bot.command("ban", async (ctx) => {
@@ -936,23 +945,25 @@ export function createBot(config: BotConfig): CreatedBot {
         const countText = `${report.reportCount ?? config.reportBanThreshold}/${report.reportThreshold ?? config.reportBanThreshold}`;
         const adminAlert = isPermanent
           ? `🚨 SEVERE REPORT — PERMANENT BAN\n` +
-            `Reported User ID: ${end.partnerId}\n` +
-            `Reporter ID: ${userId}\n` +
+            `Reported User ID: <code>${end.partnerId}</code>\n` +
+            `Reporter ID: <code>${userId}</code>\n` +
             `Reason: ${reasonLabel}\n` +
             `Reports: ${countText}\n\n` +
             `If false report, unban with:\n` +
-            `/unban ${end.partnerId}`
+            `<code>/unban ${end.partnerId}</code>`
           : `🚫 Auto-Ban Triggered\n` +
-            `User ID: ${end.partnerId}\n` +
+            `User ID: <code>${end.partnerId}</code>\n` +
             `Reason: ${reasonLabel}\n` +
             `Reports: ${countText}\n` +
             `Duration: ${durationText}\n\n` +
             `Quick actions:\n` +
-            `/unban ${end.partnerId}\n` +
-            `/ban ${end.partnerId} perm`;
+            `<code>/unban ${end.partnerId}</code>\n` +
+            `<code>/ban ${end.partnerId} perm</code>`;
 
         await Promise.all(
-          Array.from(adminSet).map((adminId) => safeSend(adminId, adminAlert)),
+          Array.from(adminSet).map((adminId) =>
+            safeSend(adminId, adminAlert, { parse_mode: "HTML" }),
+          ),
         );
       } else {
         await safeSend(end.partnerId, "The stranger left the chat.", {

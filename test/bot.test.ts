@@ -281,11 +281,12 @@ describe("bot", () => {
 
     const adminAlert = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 999);
     assert.ok(adminAlert);
+    assert.equal(adminAlert.payload.parse_mode, "HTML");
     assert.ok(String(adminAlert.payload.text).includes("Auto-Ban Triggered"));
-    assert.ok(String(adminAlert.payload.text).includes("User ID: 50"));
+    assert.ok(String(adminAlert.payload.text).includes("<code>50</code>"));
     assert.ok(String(adminAlert.payload.text).includes("Reports: 2/2"));
-    assert.ok(String(adminAlert.payload.text).includes("/unban 50"));
-    assert.ok(String(adminAlert.payload.text).includes("/ban 50 perm"));
+    assert.ok(String(adminAlert.payload.text).includes("<code>/unban 50</code>"));
+    assert.ok(String(adminAlert.payload.text).includes("<code>/ban 50 perm</code>"));
 
     const banMsg = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 50);
     assert.ok(banMsg);
@@ -307,10 +308,11 @@ describe("bot", () => {
 
     const adminAlert = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 999);
     assert.ok(adminAlert);
+    assert.equal(adminAlert.payload.parse_mode, "HTML");
     assert.ok(String(adminAlert.payload.text).includes("SEVERE REPORT — PERMANENT BAN"));
-    assert.ok(String(adminAlert.payload.text).includes("Reported User ID: 77"));
-    assert.ok(String(adminAlert.payload.text).includes("Reporter ID: 10"));
-    assert.ok(String(adminAlert.payload.text).includes("/unban 77"));
+    assert.ok(String(adminAlert.payload.text).includes("<code>77</code>"));
+    assert.ok(String(adminAlert.payload.text).includes("<code>10</code>"));
+    assert.ok(String(adminAlert.payload.text).includes("<code>/unban 77</code>"));
 
     const banMsg = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 77);
     assert.ok(banMsg && String(banMsg.payload.text).includes("permanently restricted"));
