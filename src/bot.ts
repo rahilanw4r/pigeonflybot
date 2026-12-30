@@ -123,6 +123,22 @@ function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
+function extractTargetUserId(text: string | undefined): number | undefined {
+  if (!text) return undefined;
+  const match = text.match(/(?:Reported User ID|From user ID|User ID):\s*(\d+)/);
+  if (!match) return undefined;
+  const id = Number.parseInt(match[1], 10);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
+function extractContactUserId(text: string | undefined): number | undefined {
+  if (!text) return undefined;
+  const match = text.match(/From user ID:\s*(\d+)/);
+  if (!match) return undefined;
+  const id = Number.parseInt(match[1], 10);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
 function isBlockedByUserError(err: unknown): boolean {
   return err instanceof GrammyError && err.error_code === 403;
 }
@@ -598,19 +614,32 @@ export function createBot(config: BotConfig): CreatedBot {
   bot.command("reply", async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return;
     const raw = (ctx.match ?? "").trim();
-    const match = raw.match(/^(\d+)\s+([\s\S]+)$/);
-    if (!match) {
-      await ctx.reply("Usage: /reply <userId> <message>");
-      return;
+    const replied = ctx.message?.reply_to_message;
+    const repliedTargetId =
+      replied?.from?.id === ctx.me.id ? extractTargetUserId(replied.text) : undefined;
+
+    let targetId: number | undefined;
+    let replyText = "";
+    const explicitMatch = raw.match(/^(\d+)\s+([\s\S]+)$/);
+    if (explicitMatch) {
+      targetId = Number.parseInt(explicitMatch[1], 10);
+      replyText = explicitMatch[2].trim();
+    } else if (repliedTargetId && raw) {
+      targetId = repliedTargetId;
+      replyText = raw;
     }
-    const targetId = Number.parseInt(match[1], 10);
-    const replyText = match[2].trim();
-    if (!Number.isFinite(targetId) || targetId <= 0 || !replyText) {
-      await ctx.reply("Usage: /reply <userId> <message>");
+
+    if (!targetId || !Number.isFinite(targetId) || targetId <= 0 || !replyText) {
+      await ctx.reply("Usage: /reply <userId> <message>\nOr swipe-reply to a /contact message or report alert.");
       return;
     }
     const ok = await safeSend(targetId, `🕊 Message from PigeonFly Admin:\n\n${replyText}`);
-    await ctx.reply(ok ? `Reply sent to ${targetId}.` : `Couldn't deliver reply to ${targetId} (user may have blocked the bot).`);
+    await ctx.reply(
+      ok
+        ? `Reply sent to <code>${targetId}</code>.`
+        : `Couldn't deliver reply to <code>${targetId}</code> (user may have blocked the bot).`,
+      { parse_mode: "HTML" },
+    );
   });
 
   bot.command("admin", async (ctx) => {
@@ -790,14 +819,30 @@ export function createBot(config: BotConfig): CreatedBot {
   bot.command("ban", async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return;
     const parts = (ctx.match ?? "").trim().split(/\s+/).filter(Boolean);
-    const targetId = Number.parseInt(parts[0] ?? "", 10);
-    if (!Number.isFinite(targetId) || targetId <= 0) {
-      await ctx.reply("Usage: /ban <userId> [minutes|perm]");
+    const replied = ctx.message?.reply_to_message;
+    const repliedTargetId =
+      replied?.from?.id === ctx.me.id ? extractTargetUserId(replied.text) : undefined;
+
+    let targetId: number | undefined;
+    let durationArg = "";
+    const firstIsId = /^\d{5,}$/.test(parts[0] ?? "");
+    if (firstIsId) {
+      targetId = Number.parseInt(parts[0], 10);
+      durationArg = (parts[1] ?? "").toLowerCase();
+    } else if (repliedTargetId) {
+      targetId = repliedTargetId;
+      durationArg = (parts[0] ?? "").toLowerCase();
+    } else if (parts[0]) {
+      targetId = Number.parseInt(parts[0], 10);
+      durationArg = (parts[1] ?? "").toLowerCase();
+    }
+
+    if (!targetId || !Number.isFinite(targetId) || targetId <= 0) {
+      await ctx.reply("Usage: /ban <userId> [minutes|perm]\nOr swipe-reply to a report alert or /contact message.");
       return;
     }
-    const arg = (parts[1] ?? "").toLowerCase();
-    const isPermanent = arg === "perm" || arg === "permanent";
-    const minutes = arg ? Number.parseInt(arg, 10) : 0;
+    const isPermanent = durationArg === "perm" || durationArg === "permanent";
+    const minutes = durationArg ? Number.parseInt(durationArg, 10) : 0;
     const durationMs = isPermanent
       ? Number.POSITIVE_INFINITY
       : Number.isFinite(minutes) && minutes > 0
@@ -822,23 +867,29 @@ export function createBot(config: BotConfig): CreatedBot {
     );
     await ctx.reply(
       isPermanent
-        ? `Permanently banned ${targetId}.`
-        : `Banned ${targetId} for ${durationText}.`,
+        ? `Permanently banned <code>${targetId}</code>.`
+        : `Banned <code>${targetId}</code> for ${durationText}.`,
+      { parse_mode: "HTML" },
     );
   });
 
   bot.command("unban", async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return;
-    const targetId = Number.parseInt((ctx.match ?? "").trim(), 10);
-    if (!Number.isFinite(targetId) || targetId <= 0) {
-      await ctx.reply("Usage: /unban <userId>");
+    const rawArg = (ctx.match ?? "").trim();
+    const replied = ctx.message?.reply_to_message;
+    const repliedTargetId =
+      replied?.from?.id === ctx.me.id ? extractTargetUserId(replied.text) : undefined;
+    const targetId = rawArg ? Number.parseInt(rawArg, 10) : repliedTargetId;
+    if (!targetId || !Number.isFinite(targetId) || targetId <= 0) {
+      await ctx.reply("Usage: /unban <userId>\nOr swipe-reply /unban to a report alert or /contact message.");
       return;
     }
     const removed = matchmaker.unbanUser(targetId);
     await ctx.reply(
       removed
-        ? `Unbanned ${targetId} and cleared their report count.`
-        : `User ${targetId} was not banned.`,
+        ? `Unbanned <code>${targetId}</code> and cleared their report count.`
+        : `User <code>${targetId}</code> was not banned.`,
+      { parse_mode: "HTML" },
     );
   });
 
@@ -1001,6 +1052,29 @@ export function createBot(config: BotConfig): CreatedBot {
     const userId = ctx.from?.id;
     const message = ctx.message;
     if (!userId || !message) return;
+
+    // Allow admins to swipe-reply directly to /contact forwards with plain text.
+    if (
+      isAdmin(userId) &&
+      message.reply_to_message?.from?.id === ctx.me.id &&
+      message.text !== undefined &&
+      !message.text.startsWith("/")
+    ) {
+      const contactTargetId = extractContactUserId(message.reply_to_message.text);
+      if (contactTargetId) {
+        const ok = await safeSend(
+          contactTargetId,
+          `🕊 Message from PigeonFly Admin:\n\n${message.text}`,
+        );
+        await ctx.reply(
+          ok
+            ? `Reply sent to <code>${contactTargetId}</code>.`
+            : `Couldn't deliver reply to <code>${contactTargetId}</code> (user may have blocked the bot).`,
+          { parse_mode: "HTML" },
+        );
+        return;
+      }
+    }
 
     const partnerId = matchmaker.getPartner(userId);
     if (partnerId === undefined) {

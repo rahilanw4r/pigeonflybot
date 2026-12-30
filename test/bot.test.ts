@@ -318,4 +318,45 @@ describe("bot", () => {
     assert.ok(banMsg && String(banMsg.payload.text).includes("permanently restricted"));
     assert.ok(banMsg && String(banMsg.payload.text).includes("@RahilAnw4r"));
   });
+
+  it("supports admin swipe-reply for /unban, /ban, and /contact replies", async () => {
+    const t = setup({ ADMIN_IDS: "999" });
+    t.matchmaker.banUser(1314461994, Number.POSITIVE_INFINITY);
+
+    const botFrom = { id: 1, is_bot: true, first_name: "PigeonFly", username: "t_bot" };
+    const reportReply = {
+      message_id: 50,
+      from: botFrom,
+      text: "🚨 SEVERE REPORT — PERMANENT BAN\nReported User ID: 1314461994\nReporter ID: 7461945822",
+    };
+
+    // Swipe-reply /unban without typing user ID.
+    await t.message(999, 10, {
+      text: "/unban",
+      entities: [{ type: "bot_command", offset: 0, length: 6 }],
+      reply_to_message: reportReply,
+    });
+    assert.equal(t.matchmaker.getBanRemainingMs(1314461994), 0);
+
+    // Swipe-reply /ban perm without typing user ID.
+    await t.message(999, 11, {
+      text: "/ban perm",
+      entities: [{ type: "bot_command", offset: 0, length: 4 }],
+      reply_to_message: reportReply,
+    });
+    assert.equal(t.matchmaker.getBanRemainingMs(1314461994), Number.POSITIVE_INFINITY);
+
+    // Swipe-reply plain text to a /contact forward.
+    t.calls.length = 0;
+    await t.message(999, 12, {
+      text: "Got it, thanks for reaching out!",
+      reply_to_message: {
+        message_id: 51,
+        from: botFrom,
+        text: "📨 Message via /contact\nFrom user ID: 424242\n\nHello admin!",
+      },
+    });
+    const delivered = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 424242);
+    assert.ok(delivered && String(delivered.payload.text).includes("Got it, thanks for reaching out!"));
+  });
 });
