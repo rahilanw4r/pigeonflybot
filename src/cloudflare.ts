@@ -164,8 +164,10 @@ export class PigeonFlyCoordinator {
       processedUpdateIds: [...this.processedUpdateIds],
     } satisfies StoredCoordinatorState);
     const stats = this.created.matchmaker.getStats();
-    if (stats.searching > 0 || stats.chatting > 0) {
-      await this.ctx.storage.setAlarm(Date.now() + 2_000);
+    if (stats.searching > 0) {
+      await this.ctx.storage.setAlarm(Date.now() + 1_000);
+    } else if (stats.chatting > 0) {
+      await this.ctx.storage.setAlarm(Date.now() + 10_000);
     } else {
       await this.ctx.storage.deleteAlarm();
     }

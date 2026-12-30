@@ -152,8 +152,8 @@ export class Matchmaker {
     this.reportBanThreshold = options.reportBanThreshold;
     this.banDurationMs = options.banDurationMs;
     this.maxInterests = options.maxInterests;
-    this.interestFallbackMs = options.interestFallbackMs ?? 15_000;
-    this.repeatCooldownMs = options.repeatCooldownMs ?? 30_000;
+    this.interestFallbackMs = options.interestFallbackMs ?? 5_000;
+    this.repeatCooldownMs = options.repeatCooldownMs ?? 8_000;
     this.idleTimeoutMs = options.idleTimeoutMs ?? 20 * 60_000;
     this.now = options.now ?? (() => Date.now());
   }

@@ -193,9 +193,9 @@ describe("Matchmaker", () => {
     mm.enqueue(1);
     mm.enqueue(2);
 
-    time = 29_000;
+    time = 7_000;
     assert.equal(mm.sweep().length, 0);
-    time = 30_000;
+    time = 8_000;
     assert.equal(mm.sweep().length, 1);
     assert.equal(mm.getPartner(1), 2);
   });

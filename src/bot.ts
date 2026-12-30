@@ -287,7 +287,7 @@ export function createBot(config: BotConfig): CreatedBot {
     const userInterests = matchmaker.getInterests(userId);
     const interestLine =
       userInterests.length > 0
-        ? `\nLooking for: ${userInterests.map((t) => `#${t}`).join(" ")} (will fall back to any stranger after about 15s)`
+        ? `\nLooking for: ${userInterests.map((t) => `#${t}`).join(" ")} (will fall back to any stranger after about 5s)`
         : "";
     await ctx.reply(
       `Searching for a stranger...${interestLine}\n\n` +
