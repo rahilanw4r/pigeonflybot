@@ -94,6 +94,10 @@ const DEVELOPER_HANDLE = "@RahilAnw4r";
 const DEVELOPER_URL = "https://t.me/RahilAnw4r";
 const CHANNEL_URL = "https://t.me/PigeonFly";
 const CHAT_GROUP_URL = "https://t.me/PigeonFlychat";
+const X_URL = "https://x.com/RahilAnw4r";
+const LINKEDIN_URL = "https://www.linkedin.com/in/rahilanw4r";
+const INSTAGRAM_URL = "https://instagram.com/RahilAnw4r";
+const GITHUB_URL = "https://github.com/rahilanw4r";
 const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/rahilanwar";
 
 function supportLinksKeyboard(): InlineKeyboard {
@@ -104,6 +108,21 @@ function supportLinksKeyboard(): InlineKeyboard {
     .url("🕊 Message Developer", DEVELOPER_URL)
     .row()
     .url("☕ Buy Me a Coffee", BUY_ME_A_COFFEE_URL);
+}
+
+function contactLinksKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .url("🕊 Telegram", DEVELOPER_URL)
+    .url("𝕏 X", X_URL)
+    .row()
+    .url("💼 LinkedIn", LINKEDIN_URL)
+    .url("📸 Instagram", INSTAGRAM_URL)
+    .row()
+    .url("💻 GitHub", GITHUB_URL)
+    .url("☕ Buy Me a Coffee", BUY_ME_A_COFFEE_URL)
+    .row()
+    .url("📣 Updates Channel", CHANNEL_URL)
+    .url("💬 Community Chat", CHAT_GROUP_URL);
 }
 
 function formatDuration(ms: number): string {
@@ -556,11 +575,13 @@ export function createBot(config: BotConfig): CreatedBot {
     const text = (rawArgs ?? "").trim();
     if (!text) {
       await ctx.reply(
-        "Need help, want to discuss an idea, or report a bug?\n\n" +
-          `• Send a message right through the bot:\n/contact Your message here\n` +
+        "🕊 PigeonFly — Contact & Support\n\n" +
+          "Have a question, feedback, bug report, or collaboration idea?\n\n" +
+          "• Message through this bot:\n" +
+          "<code>/contact Your message here</code>\n" +
           `• Or reach the developer directly: ${DEVELOPER_HANDLE}\n\n` +
-          "Have feedback or want to help keep the servers running?",
-        { reply_markup: supportLinksKeyboard() },
+          "Connect, follow updates, or support server costs below:",
+        { parse_mode: "HTML", reply_markup: contactLinksKeyboard() },
       );
       return;
     }
@@ -568,7 +589,7 @@ export function createBot(config: BotConfig): CreatedBot {
     if (adminSet.size === 0) {
       await ctx.reply(
         `In-bot messaging isn't configured yet — please message the developer directly at ${DEVELOPER_HANDLE}.`,
-        { reply_markup: supportLinksKeyboard() },
+        { reply_markup: contactLinksKeyboard() },
       );
       return;
     }

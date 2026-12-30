@@ -239,17 +239,24 @@ describe("bot", () => {
       ),
     );
 
-    // /contact with no text shows developer & coffee buttons.
+    // /contact with no text shows professional contact & social buttons.
     t.calls.length = 0;
     await t.message(10, 2, { text: "/contact", entities: [{ type: "bot_command", offset: 0, length: 8 }] });
-    assert.ok(
-      t.calls.some(
-        (c) =>
-          c.method === "sendMessage" &&
-          c.payload.chat_id === 10 &&
-          JSON.stringify(c.payload.reply_markup ?? {}).includes("t.me/RahilAnw4r"),
-      ),
-    );
+    const contactCall = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 10);
+    assert.ok(contactCall);
+    const contactMarkup = JSON.stringify(contactCall.payload.reply_markup ?? {});
+    for (const expectedUrl of [
+      "t.me/RahilAnw4r",
+      "x.com/RahilAnw4r",
+      "linkedin.com/in/rahilanw4r",
+      "instagram.com/RahilAnw4r",
+      "github.com/rahilanw4r",
+      "buymeacoffee.com/rahilanwar",
+      "t.me/PigeonFly",
+      "t.me/PigeonFlychat",
+    ]) {
+      assert.ok(contactMarkup.includes(expectedUrl), `Missing ${expectedUrl}`);
+    }
 
     // /contact <msg> delivers to admin with user ID.
     t.calls.length = 0;
