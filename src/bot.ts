@@ -73,6 +73,7 @@ function mediaUnlockKeyboard(sessionId: string): InlineKeyboard {
     .text("Keep Text-Only", `media:decline:${sessionId}`);
 }
 
+const DEVELOPER_HANDLE = "@RahilAnw4r";
 const DEVELOPER_URL = "https://t.me/RahilAnw4r";
 const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/rahilanwar";
 
@@ -466,7 +467,7 @@ export function createBot(config: BotConfig): CreatedBot {
         `• ${mediaNote}\n` +
         `• ${config.deleteOnEnd ? "Messages auto-wipe on both sides when the chat ends." : "Use Telegram's clear chat anytime."}\n` +
         `• ${idleNote}\n\n` +
-        `Developer: ${DEVELOPER_URL}\n` +
+        `Developer: ${DEVELOPER_HANDLE}\n` +
         "Tap Find Stranger and send a note!",
       { reply_markup: keyboardFor(ctx.from?.id) },
     );
@@ -501,7 +502,7 @@ export function createBot(config: BotConfig): CreatedBot {
       await ctx.reply(
         "Need help, want to discuss an idea, or report a bug?\n\n" +
           `• Send a message right through the bot:\n/contact Your message here\n` +
-          `• Or reach the developer directly: ${DEVELOPER_URL}\n\n` +
+          `• Or reach the developer directly: ${DEVELOPER_HANDLE}\n\n` +
           "If PigeonFly helps you out, a coffee goes directly toward server & deployment costs.",
         { reply_markup: supportLinksKeyboard() },
       );
@@ -510,7 +511,7 @@ export function createBot(config: BotConfig): CreatedBot {
 
     if (adminSet.size === 0) {
       await ctx.reply(
-        `In-bot messaging isn't configured yet — please message the developer directly at ${DEVELOPER_URL}.`,
+        `In-bot messaging isn't configured yet — please message the developer directly at ${DEVELOPER_HANDLE}.`,
         { reply_markup: supportLinksKeyboard() },
       );
       return;
@@ -536,11 +537,11 @@ export function createBot(config: BotConfig): CreatedBot {
     if (delivered > 0) {
       await ctx.reply(
         "Sent to the admin/developer! They'll reply here when available.\n" +
-          `You can also message directly: ${DEVELOPER_URL}`,
+          `You can also message directly: ${DEVELOPER_HANDLE}`,
       );
     } else {
       await ctx.reply(
-        `Couldn't deliver right now — please message the developer directly at ${DEVELOPER_URL}.`,
+        `Couldn't deliver right now — please message the developer directly at ${DEVELOPER_HANDLE}.`,
         { reply_markup: supportLinksKeyboard() },
       );
     }

@@ -222,7 +222,7 @@ describe("bot", () => {
     // /start includes Developer URL and Buy Me a Coffee inline button.
     await t.message(10, 1, { text: "/start", entities: [{ type: "bot_command", offset: 0, length: 6 }] });
     const startMessages = t.calls.filter((c) => c.method === "sendMessage" && c.payload.chat_id === 10);
-    assert.ok(startMessages.some((m) => String(m.payload.text).includes("t.me/RahilAnw4r")));
+    assert.ok(startMessages.some((m) => String(m.payload.text).includes("@RahilAnw4r")));
     assert.ok(
       startMessages.some((m) =>
         JSON.stringify(m.payload.reply_markup ?? {}).includes("buymeacoffee.com/rahilanwar"),
