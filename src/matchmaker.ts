@@ -22,15 +22,21 @@ export interface IdleTimeoutResult {
   messagesToDelete: Array<{ chatId: number; messageId: number }>;
 }
 
+export type ReportReason = "spam" | "harassment" | "severe" | "other";
+
+export const PERMANENT_BAN_SENTINEL = -1;
+
 export interface ReportResult {
   recorded: boolean;
   alreadyReported?: boolean;
   notInChat?: boolean;
   partnerId?: number;
   partnerBanned?: boolean;
+  permanent?: boolean;
   banDurationMs?: number;
   reportCount?: number;
   reportThreshold?: number;
+  reason?: ReportReason;
 }
 
 export interface MediaConsentResult {
@@ -195,7 +201,8 @@ export class Matchmaker {
 
   getBanRemainingMs(userId: number): number {
     const until = this.bannedUntil.get(userId);
-    if (!until) return 0;
+    if (until === undefined || until === 0) return 0;
+    if (until === PERMANENT_BAN_SENTINEL) return Number.POSITIVE_INFINITY;
     const remaining = until - this.now();
     if (remaining <= 0) {
       this.bannedUntil.delete(userId);
@@ -473,7 +480,7 @@ export class Matchmaker {
    * Records a report from `reporterId` against their current chat partner.
    * Unique reports from different users accumulate toward a temporary ban.
    */
-  reportPartner(reporterId: number): ReportResult {
+  reportPartner(reporterId: number, reason: ReportReason = "other"): ReportResult {
     const session = this.sessions.get(reporterId);
     if (!session) {
       return { recorded: false, notInChat: true };
@@ -493,15 +500,39 @@ export class Matchmaker {
     }
     reporters.add(reporterId);
 
-    if (reporters.size >= this.reportBanThreshold) {
-      this.bannedUntil.set(partnerId, this.now() + this.banDurationMs);
+    // Severe safety reports (CSAM / sexual harassment) trigger an immediate permanent ban
+    // pending moderator review via /unban.
+    if (reason === "severe") {
+      this.bannedUntil.set(partnerId, PERMANENT_BAN_SENTINEL);
       return {
         recorded: true,
         partnerId,
         partnerBanned: true,
-        banDurationMs: this.banDurationMs,
+        permanent: true,
+        banDurationMs: Number.POSITIVE_INFINITY,
         reportCount: reporters.size,
         reportThreshold: this.reportBanThreshold,
+        reason,
+      };
+    }
+
+    if (reporters.size >= this.reportBanThreshold) {
+      // Do not downgrade an existing permanent ban to a temporary ban.
+      if (this.bannedUntil.get(partnerId) !== PERMANENT_BAN_SENTINEL) {
+        this.bannedUntil.set(partnerId, this.now() + this.banDurationMs);
+      }
+      return {
+        recorded: true,
+        partnerId,
+        partnerBanned: true,
+        permanent: this.bannedUntil.get(partnerId) === PERMANENT_BAN_SENTINEL,
+        banDurationMs:
+          this.bannedUntil.get(partnerId) === PERMANENT_BAN_SENTINEL
+            ? Number.POSITIVE_INFINITY
+            : this.banDurationMs,
+        reportCount: reporters.size,
+        reportThreshold: this.reportBanThreshold,
+        reason,
       };
     }
 
@@ -509,13 +540,18 @@ export class Matchmaker {
       recorded: true,
       partnerId,
       partnerBanned: false,
+      permanent: false,
       reportCount: reporters.size,
       reportThreshold: this.reportBanThreshold,
+      reason,
     };
   }
 
   banUser(userId: number, durationMs = this.banDurationMs): EndResult {
-    this.bannedUntil.set(userId, this.now() + durationMs);
+    this.bannedUntil.set(
+      userId,
+      Number.isFinite(durationMs) ? this.now() + durationMs : PERMANENT_BAN_SENTINEL,
+    );
     return this.endChat(userId);
   }
 

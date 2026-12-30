@@ -285,11 +285,35 @@ describe("bot", () => {
     assert.ok(String(adminAlert.payload.text).includes("User ID: 50"));
     assert.ok(String(adminAlert.payload.text).includes("Reports: 2/2"));
     assert.ok(String(adminAlert.payload.text).includes("/unban 50"));
-    assert.ok(String(adminAlert.payload.text).includes("/ban 50 1440"));
+    assert.ok(String(adminAlert.payload.text).includes("/ban 50 perm"));
 
     const banMsg = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 50);
     assert.ok(banMsg);
     assert.ok(String(banMsg.payload.text).includes("@RahilAnw4r"));
     assert.ok(String(banMsg.payload.text).includes("/contact"));
+  });
+
+  it("immediately permanently bans and alerts admins on severe reports", async () => {
+    const t = setup({ ADMIN_IDS: "999", REPORT_BAN_THRESHOLD: "3" });
+
+    t.matchmaker.enqueue(10);
+    t.matchmaker.enqueue(77);
+    const sessionId = t.matchmaker.getSessionId(10)!;
+
+    await t.press(10, `report:reason:severe:${sessionId}`);
+
+    assert.equal(t.matchmaker.getBanRemainingMs(77), Number.POSITIVE_INFINITY);
+    assert.equal(t.matchmaker.enqueue(77).status, "banned");
+
+    const adminAlert = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 999);
+    assert.ok(adminAlert);
+    assert.ok(String(adminAlert.payload.text).includes("SEVERE REPORT — PERMANENT BAN"));
+    assert.ok(String(adminAlert.payload.text).includes("Reported User ID: 77"));
+    assert.ok(String(adminAlert.payload.text).includes("Reporter ID: 10"));
+    assert.ok(String(adminAlert.payload.text).includes("/unban 77"));
+
+    const banMsg = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 77);
+    assert.ok(banMsg && String(banMsg.payload.text).includes("permanently restricted"));
+    assert.ok(banMsg && String(banMsg.payload.text).includes("@RahilAnw4r"));
   });
 });

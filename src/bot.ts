@@ -1,6 +1,6 @@
 import { Bot, Context, GrammyError, InlineKeyboard, Keyboard } from "grammy";
 import type { BotConfig } from "./config.js";
-import { Matchmaker } from "./matchmaker.js";
+import { Matchmaker, type ReportReason } from "./matchmaker.js";
 
 const BTN_FIND = "🔍 Find Stranger";
 const BTN_CANCEL = "❌ Cancel Search";
@@ -65,10 +65,22 @@ function chattingKeyboard(): Keyboard {
     .resized();
 }
 
+const REPORT_REASON_LABELS: Record<ReportReason, string> = {
+  spam: "Spam / Links",
+  harassment: "Harassment / Abuse",
+  severe: "🚨 Sexual Harassment / CSAM",
+  other: "Other",
+};
+
 function reportConfirmKeyboard(sessionId: string): InlineKeyboard {
   return new InlineKeyboard()
     // Bound to one chat, so an old button cannot report a later partner.
-    .text("Confirm Report & Leave", `report:confirm:${sessionId}`)
+    .text("Spam / Links", `report:reason:spam:${sessionId}`)
+    .text("Harassment", `report:reason:harassment:${sessionId}`)
+    .row()
+    .text("🚨 Sexual / CSAM", `report:reason:severe:${sessionId}`)
+    .text("Other", `report:reason:other:${sessionId}`)
+    .row()
     .text("Cancel", "report:cancel");
 }
 
@@ -90,6 +102,7 @@ function supportLinksKeyboard(): InlineKeyboard {
 }
 
 function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms)) return "permanent";
   const totalSeconds = Math.max(1, Math.ceil(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
@@ -245,8 +258,12 @@ export function createBot(config: BotConfig): CreatedBot {
 
     const result = matchmaker.enqueue(userId);
     if (result.status === "banned") {
+      const remaining = result.banRemainingMs ?? 0;
+      const reasonLine = Number.isFinite(remaining)
+        ? `You are temporarily restricted from matching due to reports. Try again in ${formatDuration(remaining)}.`
+        : "Your account has been permanently restricted due to a serious safety violation.";
       await ctx.reply(
-        `You are temporarily restricted from matching due to reports. Try again in ${formatDuration(result.banRemainingMs ?? 0)}.\n\n` +
+        `${reasonLine}\n\n` +
           `If you believe this was a mistake, contact ${DEVELOPER_HANDLE} or use /contact.`,
         { reply_markup: idleKeyboard() },
       );
@@ -448,7 +465,9 @@ export function createBot(config: BotConfig): CreatedBot {
     }
 
     await ctx.reply(
-      "Report this stranger for spam or abuse and leave the chat?",
+      "Why are you reporting this stranger?\n" +
+        "Choose a reason below (this will also leave the chat).\n\n" +
+        "🚨 Sexual / CSAM triggers an immediate permanent ban pending admin review.",
       { reply_markup: reportConfirmKeyboard(sessionId) },
     );
   }
@@ -764,12 +783,15 @@ export function createBot(config: BotConfig): CreatedBot {
     const parts = (ctx.match ?? "").trim().split(/\s+/).filter(Boolean);
     const targetId = Number.parseInt(parts[0] ?? "", 10);
     if (!Number.isFinite(targetId) || targetId <= 0) {
-      await ctx.reply("Usage: /ban <userId> [minutes]");
+      await ctx.reply("Usage: /ban <userId> [minutes|perm]");
       return;
     }
-    const minutes = parts[1] ? Number.parseInt(parts[1], 10) : 0;
-    const durationMs =
-      Number.isFinite(minutes) && minutes > 0
+    const arg = (parts[1] ?? "").toLowerCase();
+    const isPermanent = arg === "perm" || arg === "permanent";
+    const minutes = arg ? Number.parseInt(arg, 10) : 0;
+    const durationMs = isPermanent
+      ? Number.POSITIVE_INFINITY
+      : Number.isFinite(minutes) && minutes > 0
         ? minutes * 60_000
         : config.banDurationMs;
 
@@ -780,13 +802,20 @@ export function createBot(config: BotConfig): CreatedBot {
       });
       void cleanupMessages(end.messagesToDelete);
     }
+    const durationText = formatDuration(durationMs);
+    const notice = isPermanent
+      ? "Your account has been permanently restricted."
+      : `Your account has been temporarily restricted for ${durationText}.`;
     await safeSend(
       targetId,
-      `Your account has been temporarily restricted for ${formatDuration(durationMs)}.\n\n` +
-        `If you believe this was a mistake, contact ${DEVELOPER_HANDLE} or use /contact.`,
+      `${notice}\n\nIf you believe this was a mistake, contact ${DEVELOPER_HANDLE} or use /contact.`,
       { reply_markup: idleKeyboard() },
     );
-    await ctx.reply(`Banned ${targetId} for ${formatDuration(durationMs)}.`);
+    await ctx.reply(
+      isPermanent
+        ? `Permanently banned ${targetId}.`
+        : `Banned ${targetId} for ${durationText}.`,
+    );
   });
 
   bot.command("unban", async (ctx) => {
@@ -853,15 +882,22 @@ export function createBot(config: BotConfig): CreatedBot {
     await ctx.editMessageText("Report canceled.").catch(() => undefined);
   });
 
-  bot.callbackQuery(/^report:confirm(?::(.+))?$/, async (ctx) => {
-    const userId = ctx.from.id;
+  async function handleReportSubmit(
+    ctx: Context,
+    reason: ReportReason,
+    targetSessionId?: string,
+  ): Promise<void> {
+    const userId = ctx.from?.id;
+    if (!userId) return;
+
     const sessionId = matchmaker.getSessionId(userId);
-    if (sessionId && ctx.match?.[1] !== sessionId) {
+    if (sessionId && targetSessionId && targetSessionId !== sessionId) {
       await ctx.answerCallbackQuery({ text: "That report button is from an earlier chat." });
       await ctx.editMessageText("This report has expired.").catch(() => undefined);
       return;
     }
-    const report = matchmaker.reportPartner(userId);
+
+    const report = matchmaker.reportPartner(userId, reason);
     await ctx.answerCallbackQuery();
 
     if (report.notInChat) {
@@ -874,9 +910,10 @@ export function createBot(config: BotConfig): CreatedBot {
       return;
     }
 
+    const reasonLabel = REPORT_REASON_LABELS[reason];
     const end = matchmaker.endChat(userId);
     await ctx
-      .editMessageText("Thanks — report submitted. You left the chat.")
+      .editMessageText(`Thanks — report submitted (${reasonLabel}). You left the chat.`)
       .catch(() => undefined);
     await ctx.reply("Tap Find Stranger whenever you want to chat again.", {
       reply_markup: idleKeyboard(),
@@ -884,23 +921,36 @@ export function createBot(config: BotConfig): CreatedBot {
 
     if (end.partnerId !== undefined) {
       if (report.partnerBanned) {
+        const isPermanent = Boolean(report.permanent);
         const durationText = formatDuration(report.banDurationMs ?? 0);
+        const banNotice = isPermanent
+          ? "The chat ended. Your account has been permanently restricted due to a serious safety report."
+          : `The chat ended. Your account has been temporarily restricted for ${durationText} due to reports.`;
+
         await safeSend(
           end.partnerId,
-          `The chat ended. Your account has been temporarily restricted for ${durationText} due to reports.\n\n` +
-            `If you believe this was a mistake, contact ${DEVELOPER_HANDLE} or use /contact.`,
+          `${banNotice}\n\nIf you believe this was a mistake, contact ${DEVELOPER_HANDLE} or use /contact.`,
           { reply_markup: idleKeyboard() },
         );
 
         const countText = `${report.reportCount ?? config.reportBanThreshold}/${report.reportThreshold ?? config.reportBanThreshold}`;
-        const adminAlert =
-          `🚫 Auto-Ban Triggered\n` +
-          `User ID: ${end.partnerId}\n` +
-          `Reports: ${countText}\n` +
-          `Duration: ${durationText}\n\n` +
-          `Quick actions:\n` +
-          `/unban ${end.partnerId}\n` +
-          `/ban ${end.partnerId} 1440`;
+        const adminAlert = isPermanent
+          ? `🚨 SEVERE REPORT — PERMANENT BAN\n` +
+            `Reported User ID: ${end.partnerId}\n` +
+            `Reporter ID: ${userId}\n` +
+            `Reason: ${reasonLabel}\n` +
+            `Reports: ${countText}\n\n` +
+            `If false report, unban with:\n` +
+            `/unban ${end.partnerId}`
+          : `🚫 Auto-Ban Triggered\n` +
+            `User ID: ${end.partnerId}\n` +
+            `Reason: ${reasonLabel}\n` +
+            `Reports: ${countText}\n` +
+            `Duration: ${durationText}\n\n` +
+            `Quick actions:\n` +
+            `/unban ${end.partnerId}\n` +
+            `/ban ${end.partnerId} perm`;
+
         await Promise.all(
           Array.from(adminSet).map((adminId) => safeSend(adminId, adminAlert)),
         );
@@ -912,6 +962,16 @@ export function createBot(config: BotConfig): CreatedBot {
     }
 
     void cleanupMessages(end.messagesToDelete);
+  }
+
+  bot.callbackQuery(/^report:reason:(spam|harassment|severe|other):(.+)$/, async (ctx) => {
+    const reason = ctx.match[1] as ReportReason;
+    const sessionId = ctx.match[2];
+    await handleReportSubmit(ctx, reason, sessionId);
+  });
+
+  bot.callbackQuery(/^report:confirm(?::(.+))?$/, async (ctx) => {
+    await handleReportSubmit(ctx, "other", ctx.match?.[1]);
   });
 
   // Handle keyboard button presses before relaying chat messages.
