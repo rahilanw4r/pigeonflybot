@@ -376,4 +376,14 @@ describe("bot", () => {
     const delivered = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 424242);
     assert.ok(delivered && String(delivered.payload.text).includes("Got it, thanks for reaching out!"));
   });
+
+  it("returns GitHub repo and issues links for /repo", async () => {
+    const t = setup();
+    await t.message(10, 1, { text: "/repo", entities: [{ type: "bot_command", offset: 0, length: 5 }] });
+    const repoCall = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 10);
+    assert.ok(repoCall);
+    const markup = JSON.stringify(repoCall.payload.reply_markup ?? {});
+    assert.ok(markup.includes("https://github.com/rahilanw4r/pigeonflybot"));
+    assert.ok(markup.includes("https://github.com/rahilanw4r/pigeonflybot/issues"));
+  });
 });

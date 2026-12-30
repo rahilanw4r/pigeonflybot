@@ -98,6 +98,8 @@ const X_URL = "https://x.com/RahilAnw4r";
 const LINKEDIN_URL = "https://www.linkedin.com/in/rahilanw4r";
 const INSTAGRAM_URL = "https://instagram.com/RahilAnw4r";
 const GITHUB_URL = "https://github.com/rahilanw4r";
+const REPO_URL = "https://github.com/rahilanw4r/pigeonflybot";
+const REPO_ISSUES_URL = "https://github.com/rahilanw4r/pigeonflybot/issues";
 const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/rahilanwar";
 
 function supportLinksKeyboard(): InlineKeyboard {
@@ -123,6 +125,14 @@ function contactLinksKeyboard(): InlineKeyboard {
     .row()
     .url("📣 Updates Channel", CHANNEL_URL)
     .url("💬 Community Chat", CHAT_GROUP_URL);
+}
+
+function repoLinksKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .url("⭐ Star / View Repo", REPO_URL)
+    .row()
+    .url("🐛 Report Issue", REPO_ISSUES_URL)
+    .url("☕ Buy Me a Coffee", BUY_ME_A_COFFEE_URL);
 }
 
 function formatDuration(ms: number): string {
@@ -570,7 +580,8 @@ export function createBot(config: BotConfig): CreatedBot {
         "/interests [tags|clear] — Match by shared topics\n" +
         "/report — Report your current partner\n" +
         "/stats — Show live queue & room counts\n" +
-        "/contact [message] — Message the admin/developer",
+        "/contact [message] — Message the admin/developer\n" +
+        "/repo — View source code & contribute on GitHub",
     );
   });
 
@@ -640,6 +651,13 @@ export function createBot(config: BotConfig): CreatedBot {
   bot.command("media", handleMediaRequest);
   bot.command("report", handleReportPrompt);
   bot.command("contact", (ctx) => handleContact(ctx, ctx.match));
+  bot.command("repo", async (ctx) => {
+    await ctx.reply(
+      "💻 PigeonFly is open source!\n\n" +
+        "Feel free to inspect the code, star the repo, fork it, report issues, or contribute improvements on GitHub.",
+      { reply_markup: repoLinksKeyboard() },
+    );
+  });
   bot.command("interests", (ctx) => handleInterests(ctx, ctx.match));
 
   // Admin-only moderation & diagnostic commands (strictly gated by ADMIN_IDS env var).

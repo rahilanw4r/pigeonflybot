@@ -33,6 +33,7 @@
 | `/report` | Report your current partner |
 | `/stats` | Show live queue & active chat counts |
 | `/contact [message]` | Message the admin/developer or view support links |
+| `/repo` | View the open-source GitHub repo (star, fork, contribute) |
 | `/help` | Show command list |
 
 ## Quick Start

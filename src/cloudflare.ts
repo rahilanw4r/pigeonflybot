@@ -128,6 +128,7 @@ export class PigeonFlyCoordinator {
           { command: "report", description: "Report your current chat partner" },
           { command: "stats", description: "Show live queue and chat counts" },
           { command: "contact", description: "Message the admin/developer" },
+          { command: "repo", description: "View source code on GitHub" },
           { command: "help", description: "Show available commands" },
         ]);
       }
