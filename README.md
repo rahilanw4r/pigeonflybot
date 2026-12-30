@@ -5,7 +5,9 @@
 
 <div align="center">
 
-  # 🕊 PigeonFly Bot
+  <img src="assets/pigeonfly-logo.jpg" alt="PigeonFly" width="140" />
+
+  # PigeonFly Bot
 
   ### A stranger is just a conversation you haven't had yet.
 
