@@ -8,8 +8,8 @@
 - **Strong User-to-User Privacy** — Relays messages with `copyMessage` (no "Forwarded from" header, no username, name, phone number, or Telegram ID exposed) and `protect_content: true` (blocks forwarding and saving).
 - **Zero Message Storage** — Active room pairings live only in memory. Message contents are never logged or saved to disk.
 - **Auto-Delete on End** — When a chat ends (`/stop` or `/next`), the bot tries to delete the messages on both sides, including your own originals (configurable via `DELETE_ON_END`). Telegram only allows this for messages under 48 hours old.
-- **Interest Tag Matching** — Optionally match by shared topics (`/interests music gaming`) with a fallback to any stranger after about 15 seconds.
-- **Anti-Repeat Matching** — Avoids pairing the same two strangers back-to-back (allowed again after 30 seconds if nobody else is waiting).
+- **Interest Tag Matching** — Optionally match by shared topics (`/interests music gaming`) with a fallback to any stranger after about 5 seconds.
+- **Anti-Repeat Matching** — Avoids pairing the same two strangers back-to-back (allowed again after 8 seconds if nobody else is waiting).
 - **Replies, Edits & Typing Indicator** — Preserves replies and text edits across anonymous chats.
 - **Identity Leak Guard** — Contacts, locations, venues and polls are never relayed.
 - **Safety Controls** — Sliding-window rate limiting, report confirmation prompt, and temporary cooldown bans after unique reports reach the threshold.
@@ -87,6 +87,11 @@ docker run -d --name pigeonflybot --env-file .env --restart unless-stopped pigeo
 ### Railway
 Connect this GitHub repo to [Railway](https://railway.app/) — it automatically detects `railway.json` and `Dockerfile`. Just set `BOT_TOKEN` (and optionally `ADMIN_IDS`) in the service variables.
 
+### Cloudflare Workers (Free plan)
+A separate webhook-based Cloudflare deployment is available. It uses a SQLite-backed Durable Object for persistent matchmaking state and Durable Object Alarms for queue and idle-chat cleanup.
+
+See the [Cloudflare deployment guide](docs/CLOUDFLARE.md) for setup, required secrets, webhook configuration, and GitHub Actions deployment.
+
 ## Scripts
 
 - `npm run dev` — Run with live reload (`tsx watch`)
@@ -113,14 +118,8 @@ If you find PigeonFly useful, please give the repo a **★ star on GitHub**!
 - **Telegram:** [@RahilAnw4r](https://t.me/RahilAnw4r)
 - **X (Twitter):** [@RahilAnw4r](https://x.com/RahilAnw4r)
 - **LinkedIn:** [linkedin.com/in/rahilanw4r](https://www.linkedin.com/in/rahilanw4r)
+- **Instagram:** [@RahilAnw4r](https://instagram.com/RahilAnw4r)
 
 ## Contributors
 
 - [Rahil Anwar](https://github.com/rahilanw4r) (creator)
-- [Claude](https://claude.com/claude-code), Anthropic's AI (bug fixes, privacy improvements, tests and CI)
-
-### Cloudflare Workers (Free plan)
-
-A separate webhook-based Cloudflare deployment is available. It uses a SQLite-backed Durable Object for persistent matchmaking state and Durable Object Alarms for queue and idle-chat cleanup. The Docker and Railway deployment paths remain supported.
-
-See [Cloudflare deployment guide](docs/CLOUDFLARE.md) for setup, required secrets, webhook configuration and GitHub Actions deployment.
