@@ -45,7 +45,12 @@ function idleKeyboard(): Keyboard {
 }
 
 function searchingKeyboard(): Keyboard {
-  return new Keyboard().text(BTN_CANCEL).row().text(BTN_INTERESTS).resized();
+  return new Keyboard()
+    .text(BTN_CANCEL)
+    .row()
+    .text(BTN_INTERESTS)
+    .text(BTN_STATS)
+    .resized();
 }
 
 function chattingKeyboard(): Keyboard {
@@ -260,13 +265,16 @@ export function createBot(config: BotConfig): CreatedBot {
       return;
     }
 
+    const stats = matchmaker.getStats();
     const userInterests = matchmaker.getInterests(userId);
     const interestLine =
       userInterests.length > 0
         ? `\nLooking for: ${userInterests.map((t) => `#${t}`).join(" ")} (will fall back to any stranger after about 15s)`
         : "";
     await ctx.reply(
-      `Searching for a stranger...${interestLine}`,
+      `Searching for a stranger...${interestLine}\n\n` +
+        `• Waiting in queue: ${stats.searching}\n` +
+        `• Active chats: ${stats.activeRooms}`,
       { reply_markup: searchingKeyboard() },
     );
   }
