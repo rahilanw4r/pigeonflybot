@@ -246,7 +246,8 @@ export function createBot(config: BotConfig): CreatedBot {
     const result = matchmaker.enqueue(userId);
     if (result.status === "banned") {
       await ctx.reply(
-        `You are temporarily restricted from matching due to reports. Try again in ${formatDuration(result.banRemainingMs ?? 0)}.`,
+        `You are temporarily restricted from matching due to reports. Try again in ${formatDuration(result.banRemainingMs ?? 0)}.\n\n` +
+          `If you believe this was a mistake, contact ${DEVELOPER_HANDLE} or use /contact.`,
         { reply_markup: idleKeyboard() },
       );
       return;
@@ -781,7 +782,8 @@ export function createBot(config: BotConfig): CreatedBot {
     }
     await safeSend(
       targetId,
-      `Your account has been temporarily restricted for ${formatDuration(durationMs)}.`,
+      `Your account has been temporarily restricted for ${formatDuration(durationMs)}.\n\n` +
+        `If you believe this was a mistake, contact ${DEVELOPER_HANDLE} or use /contact.`,
       { reply_markup: idleKeyboard() },
     );
     await ctx.reply(`Banned ${targetId} for ${formatDuration(durationMs)}.`);
@@ -882,10 +884,25 @@ export function createBot(config: BotConfig): CreatedBot {
 
     if (end.partnerId !== undefined) {
       if (report.partnerBanned) {
+        const durationText = formatDuration(report.banDurationMs ?? 0);
         await safeSend(
           end.partnerId,
-          `The chat ended. Your account has been temporarily restricted for ${formatDuration(report.banDurationMs ?? 0)} due to reports.`,
+          `The chat ended. Your account has been temporarily restricted for ${durationText} due to reports.\n\n` +
+            `If you believe this was a mistake, contact ${DEVELOPER_HANDLE} or use /contact.`,
           { reply_markup: idleKeyboard() },
+        );
+
+        const countText = `${report.reportCount ?? config.reportBanThreshold}/${report.reportThreshold ?? config.reportBanThreshold}`;
+        const adminAlert =
+          `🚫 Auto-Ban Triggered\n` +
+          `User ID: ${end.partnerId}\n` +
+          `Reports: ${countText}\n` +
+          `Duration: ${durationText}\n\n` +
+          `Quick actions:\n` +
+          `/unban ${end.partnerId}\n` +
+          `/ban ${end.partnerId} 1440`;
+        await Promise.all(
+          Array.from(adminSet).map((adminId) => safeSend(adminId, adminAlert)),
         );
       } else {
         await safeSend(end.partnerId, "The stranger left the chat.", {

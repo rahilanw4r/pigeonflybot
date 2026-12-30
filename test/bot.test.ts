@@ -258,4 +258,38 @@ describe("bot", () => {
     const userReply = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 10);
     assert.ok(userReply && String(userReply.payload.text).includes("Thanks for the feedback!"));
   });
+
+  it("alerts admins only when auto-ban threshold is hit and gives banned users appeal info", async () => {
+    const t = setup({ ADMIN_IDS: "999", REPORT_BAN_THRESHOLD: "2" });
+
+    // Session 1: user 10 reports user 50 (1/2 -> no admin alert).
+    t.matchmaker.enqueue(10);
+    t.matchmaker.enqueue(50);
+    const s1 = t.matchmaker.getSessionId(10)!;
+    await t.press(10, `report:confirm:${s1}`);
+    assert.equal(
+      t.calls.some((c) => c.method === "sendMessage" && c.payload.chat_id === 999),
+      false,
+    );
+
+    // Session 2: user 20 reports user 50 (2/2 -> auto-ban + admin alert + appeal info).
+    t.calls.length = 0;
+    t.matchmaker.enqueue(20);
+    t.matchmaker.enqueue(50);
+    const s2 = t.matchmaker.getSessionId(20)!;
+    await t.press(20, `report:confirm:${s2}`);
+
+    const adminAlert = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 999);
+    assert.ok(adminAlert);
+    assert.ok(String(adminAlert.payload.text).includes("Auto-Ban Triggered"));
+    assert.ok(String(adminAlert.payload.text).includes("User ID: 50"));
+    assert.ok(String(adminAlert.payload.text).includes("Reports: 2/2"));
+    assert.ok(String(adminAlert.payload.text).includes("/unban 50"));
+    assert.ok(String(adminAlert.payload.text).includes("/ban 50 1440"));
+
+    const banMsg = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 50);
+    assert.ok(banMsg);
+    assert.ok(String(banMsg.payload.text).includes("@RahilAnw4r"));
+    assert.ok(String(banMsg.payload.text).includes("/contact"));
+  });
 });

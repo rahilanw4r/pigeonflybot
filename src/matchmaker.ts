@@ -29,6 +29,8 @@ export interface ReportResult {
   partnerId?: number;
   partnerBanned?: boolean;
   banDurationMs?: number;
+  reportCount?: number;
+  reportThreshold?: number;
 }
 
 export interface MediaConsentResult {
@@ -498,6 +500,8 @@ export class Matchmaker {
         partnerId,
         partnerBanned: true,
         banDurationMs: this.banDurationMs,
+        reportCount: reporters.size,
+        reportThreshold: this.reportBanThreshold,
       };
     }
 
@@ -505,6 +509,8 @@ export class Matchmaker {
       recorded: true,
       partnerId,
       partnerBanned: false,
+      reportCount: reporters.size,
+      reportThreshold: this.reportBanThreshold,
     };
   }
 
