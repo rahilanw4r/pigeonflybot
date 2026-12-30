@@ -543,7 +543,8 @@ export function createBot(config: BotConfig): CreatedBot {
         `• ${config.deleteOnEnd ? "Messages auto-wipe on both sides when the chat ends." : "Use Telegram's clear chat anytime."}\n` +
         `• ${idleNote}\n\n` +
         `Developer: ${DEVELOPER_HANDLE}\n` +
-        "Commands: /help • /contact\n" +
+        "• /help — View all commands\n" +
+        "• /contact — Message the admin/developer\n\n" +
         "Tap Find Stranger and send a note!",
       { reply_markup: keyboardFor(ctx.from?.id) },
     );
