@@ -39,6 +39,7 @@ async function main(): Promise<void> {
     { command: "interests", description: "Set topics to match by interest" },
     { command: "report", description: "Report your current chat partner" },
     { command: "stats", description: "Show live queue and chat counts" },
+    { command: "contact", description: "Message the admin/developer" },
     { command: "help", description: "Show available commands" },
   ]);
 

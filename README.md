@@ -32,6 +32,7 @@
 | `/interests [tags\|clear]` | Match by shared topics |
 | `/report` | Report your current partner |
 | `/stats` | Show live queue & active chat counts |
+| `/contact [message]` | Message the admin/developer or view support links |
 | `/help` | Show command list |
 
 ## Quick Start
@@ -66,6 +67,7 @@ Set `ADMIN_IDS` in your environment (comma-separated Telegram user IDs) to enabl
 | `/admincheck` | Verify your admin access and badge status |
 | `/adminstats` (`/astats`) | Full admin statistics (known users, queue, rooms, bans, lifetime counters, config) |
 | `/broadcast <message>` | Send an announcement to all known users (auto-prunes blocked users) |
+| `/reply <userId> <message>` | Reply directly to a user's `/contact` message |
 | `/adminbadge [on\|off]` | Toggle whether strangers see the Admin badge on match |
 | `/rooms` | List anonymous active rooms (age, idle time, message count, media state) |
 | `/metrics` | Show anonymous counters (matches, spam blocks, icebreakers, etc.) |

@@ -73,6 +73,16 @@ function mediaUnlockKeyboard(sessionId: string): InlineKeyboard {
     .text("Keep Text-Only", `media:decline:${sessionId}`);
 }
 
+const DEVELOPER_URL = "https://t.me/RahilAnw4r";
+const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/rahilanwar";
+
+function supportLinksKeyboard(): InlineKeyboard {
+  return new InlineKeyboard()
+    .url("💬 Message Developer", DEVELOPER_URL)
+    .row()
+    .url("☕ Buy Me a Coffee", BUY_ME_A_COFFEE_URL);
+}
+
 function formatDuration(ms: number): string {
   const totalSeconds = Math.max(1, Math.ceil(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);
@@ -456,8 +466,14 @@ export function createBot(config: BotConfig): CreatedBot {
         `• ${mediaNote}\n` +
         `• ${config.deleteOnEnd ? "Messages auto-wipe on both sides when the chat ends." : "Use Telegram's clear chat anytime."}\n` +
         `• ${idleNote}\n\n` +
+        `Developer: ${DEVELOPER_URL}\n` +
         "Tap Find Stranger and send a note!",
       { reply_markup: keyboardFor(ctx.from?.id) },
+    );
+
+    await ctx.reply(
+      "Have feedback or want to help keep the servers running?",
+      { reply_markup: supportLinksKeyboard() },
     );
   });
 
@@ -471,9 +487,64 @@ export function createBot(config: BotConfig): CreatedBot {
         "/media — Request mutual media unlock for this chat\n" +
         "/interests [tags|clear] — Match by shared topics\n" +
         "/report — Report your current partner\n" +
-        "/stats — Show live queue & room counts",
+        "/stats — Show live queue & room counts\n" +
+        "/contact [message] — Message the admin/developer",
     );
   });
+
+  async function handleContact(ctx: Context, rawArgs?: string): Promise<void> {
+    const userId = ctx.from?.id;
+    if (!userId) return;
+
+    const text = (rawArgs ?? "").trim();
+    if (!text) {
+      await ctx.reply(
+        "Need help, want to discuss an idea, or report a bug?\n\n" +
+          `• Send a message right through the bot:\n/contact Your message here\n` +
+          `• Or reach the developer directly: ${DEVELOPER_URL}\n\n` +
+          "If PigeonFly helps you out, a coffee goes directly toward server & deployment costs.",
+        { reply_markup: supportLinksKeyboard() },
+      );
+      return;
+    }
+
+    if (adminSet.size === 0) {
+      await ctx.reply(
+        `In-bot messaging isn't configured yet — please message the developer directly at ${DEVELOPER_URL}.`,
+        { reply_markup: supportLinksKeyboard() },
+      );
+      return;
+    }
+
+    if (!matchmaker.checkRateLimit(userId)) {
+      await ctx.reply("Slow down a bit before sending another message.");
+      return;
+    }
+
+    const forwardText =
+      `📨 Message via /contact\n` +
+      `From user ID: ${userId}\n\n` +
+      `${text}\n\n` +
+      `Reply with: /reply ${userId} <your reply>`;
+
+    let delivered = 0;
+    for (const adminId of adminSet) {
+      const ok = await safeSend(adminId, forwardText);
+      if (ok) delivered += 1;
+    }
+
+    if (delivered > 0) {
+      await ctx.reply(
+        "Sent to the admin/developer! They'll reply here when available.\n" +
+          `You can also message directly: ${DEVELOPER_URL}`,
+      );
+    } else {
+      await ctx.reply(
+        `Couldn't deliver right now — please message the developer directly at ${DEVELOPER_URL}.`,
+        { reply_markup: supportLinksKeyboard() },
+      );
+    }
+  }
 
   bot.command("search", handleSearch);
   bot.command("find", handleSearch);
@@ -484,9 +555,28 @@ export function createBot(config: BotConfig): CreatedBot {
   bot.command("icebreaker", handleIcebreaker);
   bot.command("media", handleMediaRequest);
   bot.command("report", handleReportPrompt);
+  bot.command("contact", (ctx) => handleContact(ctx, ctx.match));
   bot.command("interests", (ctx) => handleInterests(ctx, ctx.match));
 
   // Admin-only moderation & diagnostic commands (strictly gated by ADMIN_IDS env var).
+  bot.command("reply", async (ctx) => {
+    if (!isAdmin(ctx.from?.id)) return;
+    const raw = (ctx.match ?? "").trim();
+    const match = raw.match(/^(\d+)\s+([\s\S]+)$/);
+    if (!match) {
+      await ctx.reply("Usage: /reply <userId> <message>");
+      return;
+    }
+    const targetId = Number.parseInt(match[1], 10);
+    const replyText = match[2].trim();
+    if (!Number.isFinite(targetId) || targetId <= 0 || !replyText) {
+      await ctx.reply("Usage: /reply <userId> <message>");
+      return;
+    }
+    const ok = await safeSend(targetId, `🕊 Message from PigeonFly Admin:\n\n${replyText}`);
+    await ctx.reply(ok ? `Reply sent to ${targetId}.` : `Couldn't deliver reply to ${targetId} (user may have blocked the bot).`);
+  });
+
   bot.command("admin", async (ctx) => {
     if (!isAdmin(ctx.from?.id)) return;
     const stats = matchmaker.getStats();
@@ -505,6 +595,7 @@ export function createBot(config: BotConfig): CreatedBot {
         "/admincheck — Verify admin access\n" +
         "/adminstats — Full admin statistics\n" +
         "/broadcast <message> — Send announcement to all users\n" +
+        "/reply <userId> <message> — Reply to a /contact message\n" +
         "/adminbadge [on|off] — Toggle badge shown to strangers\n" +
         "/rooms — Anonymous active room summary\n" +
         "/metrics — Anonymous session counters\n" +

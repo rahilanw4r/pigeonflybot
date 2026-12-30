@@ -215,4 +215,47 @@ describe("bot", () => {
     assert.ok(summary && String(summary.payload.text).includes("Blocked (removed): 1"));
     assert.equal(t.matchmaker.getKnownUsers().includes(20), false);
   });
+
+  it("includes developer link & Buy Me a Coffee button on /start and supports /contact + /reply", async () => {
+    const t = setup({ ADMIN_IDS: "999" });
+
+    // /start includes Developer URL and Buy Me a Coffee inline button.
+    await t.message(10, 1, { text: "/start", entities: [{ type: "bot_command", offset: 0, length: 6 }] });
+    const startMessages = t.calls.filter((c) => c.method === "sendMessage" && c.payload.chat_id === 10);
+    assert.ok(startMessages.some((m) => String(m.payload.text).includes("t.me/RahilAnw4r")));
+    assert.ok(
+      startMessages.some((m) =>
+        JSON.stringify(m.payload.reply_markup ?? {}).includes("buymeacoffee.com/rahilanwar"),
+      ),
+    );
+
+    // /contact with no text shows developer & coffee buttons.
+    t.calls.length = 0;
+    await t.message(10, 2, { text: "/contact", entities: [{ type: "bot_command", offset: 0, length: 8 }] });
+    assert.ok(
+      t.calls.some(
+        (c) =>
+          c.method === "sendMessage" &&
+          c.payload.chat_id === 10 &&
+          JSON.stringify(c.payload.reply_markup ?? {}).includes("t.me/RahilAnw4r"),
+      ),
+    );
+
+    // /contact <msg> delivers to admin with user ID.
+    t.calls.length = 0;
+    await t.message(10, 3, { text: "/contact Hey dev, love the bot!", entities: [{ type: "bot_command", offset: 0, length: 8 }] });
+    const adminAlert = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 999);
+    assert.ok(adminAlert && String(adminAlert.payload.text).includes("Hey dev, love the bot!"));
+    assert.ok(adminAlert && String(adminAlert.payload.text).includes("10"));
+
+    // Non-admin cannot use /reply.
+    t.calls.length = 0;
+    await t.message(10, 4, { text: "/reply 20 spoof", entities: [{ type: "bot_command", offset: 0, length: 6 }] });
+    assert.equal(t.calls.length, 0);
+
+    // Admin replies back to user 10.
+    await t.message(999, 1, { text: "/reply 10 Thanks for the feedback!", entities: [{ type: "bot_command", offset: 0, length: 6 }] });
+    const userReply = t.calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === 10);
+    assert.ok(userReply && String(userReply.payload.text).includes("Thanks for the feedback!"));
+  });
 });
