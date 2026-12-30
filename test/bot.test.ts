@@ -228,6 +228,16 @@ describe("bot", () => {
         JSON.stringify(m.payload.reply_markup ?? {}).includes("buymeacoffee.com/rahilanwar"),
       ),
     );
+    assert.ok(
+      startMessages.some((m) =>
+        JSON.stringify(m.payload.reply_markup ?? {}).includes("t.me/PigeonFly"),
+      ),
+    );
+    assert.ok(
+      startMessages.some((m) =>
+        JSON.stringify(m.payload.reply_markup ?? {}).includes("t.me/PigeonFlychat"),
+      ),
+    );
 
     // /contact with no text shows developer & coffee buttons.
     t.calls.length = 0;

@@ -105,13 +105,11 @@ Inside a standard Telegram bot chat, Telegram's Bot API delivers messages in pla
 
 If you find PigeonFly useful, please give the repo a **★ star on GitHub**!
 
-- **Support the project:** [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=flat-square&logo=buy-me-a-coffee&logoColor=1c1917)](https://buymilanw4r)
-
-## Contributors
-
-- [Rahil Anwar](https://github.com/rahilanw4r) (creator)
-- [Claude](https://claude.com/claude-code), Anthropic's AI (bug fixes, privacy improvements, tests and CI)
-nw4r)
+- **Updates Channel:** [@PigeonFly](https://t.me/PigeonFly) (announcements & updates)
+- **Community Chat:** [@PigeonFlychat](https://t.me/PigeonFlychat) (feedback & discussion)
+- **Support the project:** [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=flat-square&logo=buy-me-a-coffee&logoColor=1c1917)](https://buymeacoffee.com/rahilanwar)
+- **GitHub:** [rahilanw4r/pigeonflybot](https://github.com/rahilanw4r/pigeonflybot) (issues & contributions welcome)
+- **Telegram:** [@RahilAnw4r](https://t.me/RahilAnw4r)
 - **X (Twitter):** [@RahilAnw4r](https://x.com/RahilAnw4r)
 - **LinkedIn:** [linkedin.com/in/rahilanw4r](https://www.linkedin.com/in/rahilanw4r)
 

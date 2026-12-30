@@ -92,11 +92,18 @@ function mediaUnlockKeyboard(sessionId: string): InlineKeyboard {
 
 const DEVELOPER_HANDLE = "@RahilAnw4r";
 const DEVELOPER_URL = "https://t.me/RahilAnw4r";
+const CHANNEL_HANDLE = "@PigeonFly";
+const CHANNEL_URL = "https://t.me/PigeonFly";
+const CHAT_GROUP_HANDLE = "@PigeonFlychat";
+const CHAT_GROUP_URL = "https://t.me/PigeonFlychat";
 const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/rahilanwar";
 
 function supportLinksKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
-    .url("💬 Message Developer", DEVELOPER_URL)
+    .url("📣 Updates Channel", CHANNEL_URL)
+    .url("💬 Community Chat", CHAT_GROUP_URL)
+    .row()
+    .url("🕊 Message Developer", DEVELOPER_URL)
     .row()
     .url("☕ Buy Me a Coffee", BUY_ME_A_COFFEE_URL);
 }
@@ -524,7 +531,8 @@ export function createBot(config: BotConfig): CreatedBot {
     );
 
     await ctx.reply(
-      "Have feedback or want to help keep the servers running?",
+      `Updates: ${CHANNEL_HANDLE}  •  Chat: ${CHAT_GROUP_HANDLE}\n` +
+        "Have feedback or want to help keep the servers running?",
       { reply_markup: supportLinksKeyboard() },
     );
   });
@@ -553,7 +561,9 @@ export function createBot(config: BotConfig): CreatedBot {
       await ctx.reply(
         "Need help, want to discuss an idea, or report a bug?\n\n" +
           `• Send a message right through the bot:\n/contact Your message here\n` +
-          `• Or reach the developer directly: ${DEVELOPER_HANDLE}\n\n` +
+          `• Or reach the developer directly: ${DEVELOPER_HANDLE}\n` +
+          `• Updates & announcements: ${CHANNEL_HANDLE}\n` +
+          `• Feedback & community chat: ${CHAT_GROUP_HANDLE}\n\n` +
           "If PigeonFly helps you out, a coffee goes directly toward server & deployment costs.",
         { reply_markup: supportLinksKeyboard() },
       );
