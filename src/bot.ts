@@ -370,7 +370,7 @@ export function createBot(config: BotConfig): CreatedBot {
           reply_markup: idleKeyboard(),
         }),
       ]);
-      void cleanupMessages(end.messagesToDelete);
+      await cleanupMessages(end.messagesToDelete);
       return;
     }
 
@@ -395,7 +395,7 @@ export function createBot(config: BotConfig): CreatedBot {
       await safeSend(end.partnerId, "The stranger left the chat.", {
         reply_markup: idleKeyboard(),
       });
-      void cleanupMessages(end.messagesToDelete);
+      await cleanupMessages(end.messagesToDelete);
     }
 
     await handleSearch(ctx);
@@ -904,7 +904,7 @@ export function createBot(config: BotConfig): CreatedBot {
       await safeSend(end.partnerId, "The stranger left the chat.", {
         reply_markup: idleKeyboard(),
       });
-      void cleanupMessages(end.messagesToDelete);
+      await cleanupMessages(end.messagesToDelete);
     }
     const durationText = formatDuration(durationMs);
     const notice = isPermanent
@@ -1073,7 +1073,7 @@ export function createBot(config: BotConfig): CreatedBot {
       }
     }
 
-    void cleanupMessages(end.messagesToDelete);
+    await cleanupMessages(end.messagesToDelete);
   }
 
   bot.callbackQuery(/^report:reason:(spam|harassment|severe|other):(.+)$/, async (ctx) => {
@@ -1217,7 +1217,7 @@ export function createBot(config: BotConfig): CreatedBot {
         await ctx.reply("The stranger disconnected from the bot.", {
           reply_markup: idleKeyboard(),
         });
-        void cleanupMessages(end.messagesToDelete);
+        await cleanupMessages(end.messagesToDelete);
         return;
       }
       console.error("Failed to relay message:", err instanceof Error ? err.message : err);
@@ -1273,7 +1273,7 @@ export function createBot(config: BotConfig): CreatedBot {
         safeSend(expired.userA, msg, { reply_markup: idleKeyboard() }),
         safeSend(expired.userB, msg, { reply_markup: idleKeyboard() }),
       ]);
-      void cleanupMessages(expired.messagesToDelete);
+      await cleanupMessages(expired.messagesToDelete);
     }
   }
 

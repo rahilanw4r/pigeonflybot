@@ -1,5 +1,13 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createBot } from "./bot.js";
 import type { BotConfig } from "./config.js";
+
+function secretsMatch(provided: string | null, expected: string): boolean {
+  if (!provided) return false;
+  const a = createHash("sha256").update(provided).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
 
 interface DurableStorage {
   get<T>(key: string): Promise<T | undefined>;
@@ -233,7 +241,7 @@ export default {
     if (!env.BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
       return new Response("Worker secrets are not configured", { status: 503 });
     }
-    if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.TELEGRAM_WEBHOOK_SECRET) {
+    if (!secretsMatch(request.headers.get("X-Telegram-Bot-Api-Secret-Token"), env.TELEGRAM_WEBHOOK_SECRET)) {
       return new Response("Unauthorized", { status: 401 });
     }
     const id = env.MATCHMAKER.idFromName("global");
