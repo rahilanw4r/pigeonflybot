@@ -1,3 +1,5 @@
+<h1 align="center"><img src=".github/assets/header.svg" width="100%" alt="PigeonFly: Anonymous chats on Telegram" /></h1>
+
 <!--
   PigeonFly Bot - project README
   Keep setup commands and configuration details in sync with the repository.
@@ -5,9 +7,7 @@
 
 <div align="center">
 
-  <img src="assets/pigeonfly-logo.jpg" alt="PigeonFly" width="140" />
 
-  # PigeonFly Bot
 
   ### A stranger is just a conversation you haven't had yet.
 
@@ -35,6 +35,22 @@
 </div>
 
 ---
+
+## Start here
+
+**Use it**
+
+1. Open [@PigeonFlyBot](https://t.me/PigeonFlyBot) on Telegram.
+2. Press **Start** and follow the buttons.
+
+**Get the code**
+
+```bash
+git clone https://github.com/rahilanw4r/pigeonflybot.git
+cd pigeonflybot
+```
+
+See "Get started" to run your own.
 
 ## What is PigeonFly?
 
@@ -241,10 +257,4 @@ For bugs or ideas, **[open an issue](https://github.com/rahilanw4r/pigeonflybot/
 
 This project is open source. See the **[LICENSE](LICENSE)** file for details.
 
----
-
-<div align="center">
-  Made with care by <a href="https://github.com/rahilanw4r">Rahil Anwar</a>.
-  <br>
-  <sub>If PigeonFly is useful to you, consider giving the repository a star.</sub>
-</div>
+<p align="center"><img src=".github/assets/footer.svg" width="100%" alt="Made by Rahil Anwar" /></p>
